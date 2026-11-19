@@ -203,9 +203,13 @@ hasher.
 Fine at wedding-gallery scale, but it loads large originals entirely
 into memory and makes remote sources impossible: a NAS file cannot be
 buffered whole to be hashed.
-Blocked on b3c32 gaining a streaming or update-style entry point.
+UNBLOCKED as of b3c32 0.0.3, which added streaming. normpic is pinned
+at 0.0.2.
 
-- [ ] Raise the streaming API request with the b3c32 maintainer.
+- [x] Raise the streaming API request with the b3c32 maintainer.
+- [ ] Bump the pin and migrate off `hash_b32`, which is
+      backwards-compatibility only and headed for deprecation. Pick
+      the current public interface against b3c32's API.
 - [ ] Branch `ft/streaming-file-hash` from main once it lands.
 - [ ] Restore `compute_file_hash`'s chunked read loop, delegating
       chunks to the streaming hasher.
@@ -232,3 +236,18 @@ and never wired up.
       reprocessing; changing an unrelated field does not.
 - [ ] Hash the output-affecting fields and store the digest.
 - [ ] Compare on run and reprocess on mismatch.
+
+### Stale symlinks after a source move
+
+When a collection's source folder moves, a run fails with "File
+exists". A previous run left symlinks under
+`pics/COLLECTION/original` and `pics/COLLECTION/display` pointing at
+the old source path; the new run tries to create them again, finds
+the stale ones in the way, and stops instead of replacing them.
+
+Hit when the wedding source moved to `/opt/share/picture/wedding`.
+
+Workaround: delete those two link trees and rerun. They hold only
+normpic's links and manifests, so nothing is lost.
+
+- [ ] Replace stale links rather than failing on them.
