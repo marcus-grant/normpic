@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import patch
 
 from click.testing import CliRunner
+import pytest
 
 from normpic.cli import main
 
@@ -105,6 +106,77 @@ class TestCLIConfigHandling:
             assert result.exit_code == 1
         finally:
             config_path.unlink()
+
+
+class TestCLIConfigSources:
+    """Test where the command takes its settings from, and which source wins."""
+
+    @staticmethod
+    def _write_config(work_dir: Path, collection_name: str) -> Path:
+        """Write ./config.json with its own source, and return its dest."""
+        source_dir = work_dir / "file_source"
+        dest_dir = work_dir / "file_dest"
+        source_dir.mkdir()
+        config_data = {
+            "collection_name": collection_name,
+            "source_dir": str(source_dir),
+            "dest_dir": str(dest_dir),
+        }
+        (work_dir / "config.json").write_text(json.dumps(config_data))
+        return dest_dir
+
+    @staticmethod
+    def _set_env(
+        monkeypatch: pytest.MonkeyPatch, work_dir: Path, collection_name: str
+    ) -> Path:
+        """Set the three variables with their own source, and return the dest."""
+        source_dir = work_dir / "env_source"
+        dest_dir = work_dir / "env_dest"
+        source_dir.mkdir()
+        monkeypatch.setenv("NORMPIC_SOURCE_DIR", str(source_dir))
+        monkeypatch.setenv("NORMPIC_DEST_DIR", str(dest_dir))
+        monkeypatch.setenv("NORMPIC_COLLECTION_NAME", collection_name)
+        return dest_dir
+
+    @staticmethod
+    def _run_and_read_name(args: list[str], dest_dir: Path) -> str:
+        """Run the command and return collection_name from its manifest."""
+        result = CliRunner().invoke(main, args)
+        assert result.exit_code == 0, result.output
+        manifest = json.loads((dest_dir / "manifest.json").read_text())
+        return manifest["collection_name"]
+
+    def test_config_file_alone_supplies_settings(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Should take every setting from ./config.json with no variables set."""
+        monkeypatch.chdir(tmp_path)
+        dest_dir = self._write_config(tmp_path, "file-collection")
+
+        assert self._run_and_read_name([], dest_dir) == "file-collection"
+
+    def test_env_vars_alone_supply_settings(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Should take every setting from NORMPIC_* with no config file."""
+        monkeypatch.chdir(tmp_path)
+        dest_dir = self._set_env(monkeypatch, tmp_path, "env-collection")
+
+        assert not (tmp_path / "config.json").exists()
+        assert self._run_and_read_name([], dest_dir) == "env-collection"
+
+    def test_flag_beats_env_var_and_env_var_beats_config_file(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Should rank a flag over a variable, and a variable over the file."""
+        monkeypatch.chdir(tmp_path)
+        self._write_config(tmp_path, "file-collection")
+        dest_dir = self._set_env(monkeypatch, tmp_path, "env-collection")
+
+        assert self._run_and_read_name([], dest_dir) == "env-collection"
+
+        args = ["--collection-name", "flag-collection"]
+        assert self._run_and_read_name(args, dest_dir) == "flag-collection"
 
 
 class TestCLIFlags:
