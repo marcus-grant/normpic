@@ -63,11 +63,23 @@ def contains_signature_block(lines):
     return False
 
 
+def strip_ignored(text):
+    """Drop what git itself strips: the scissors section and "#" lines."""
+    kept = []
+    for line in text.split('\n'):
+        # Test this first: the scissors line also starts with "#"
+        if line.startswith("# ------------------------ >8"):
+            break
+        if not line.startswith('#'):
+            kept.append(line)
+    return '\n'.join(kept)
+
+
 def main():
     commit_msg_file = sys.argv[1]
     
     with open(commit_msg_file, 'r') as f:
-        content = f.read().strip()
+        content = strip_ignored(f.read()).strip()
     
     errors = []
     

@@ -8,6 +8,10 @@
 default:
     @just --list
 
+# Activate the git hooks in hook/ for this clone. Safe to rerun.
+setup:
+    git config --local core.hooksPath hook
+
 # Run the full test suite.
 test:
     uv run pytest
@@ -26,4 +30,4 @@ schema:
 
 # The pre-commit quality gate, in the order doc/CONTRIBUTE.md
 # defines it. Keep in step with that document.
-check: lint typecheck test
+check: lint typecheck schema test
