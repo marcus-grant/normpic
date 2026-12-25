@@ -3,6 +3,24 @@
 Entries for post-v0.1.0 development.
 Each entry filed under a date header with the branch that produced it.
 
+## 2026-12-25
+
+### chr/per-pr-review
+
+- Isolated the test suite from `NORMPIC_*` variables in the shell.
+  - Added CLI tests for the config file, the variables and their order.
+- Added `just setup`, which activates the git hooks in `hook/`.
+  - Added a pre-commit hook that refuses `main` and runs `just check`.
+  - Made the commit-msg hook ignore lines that git strips.
+  - The suite fails in a clone where the hooks are not active.
+- Added the schema check to `just check`.
+- Ignored `.claude/`, and stopped pytest from searching dot folders.
+- Added CI on GitHub Actions for every branch except `main`.
+  - Added `script/check_message.py`, which checks each new commit message.
+- Added `doc/QA.md`.
+  - Moved quality assurance and per-commit review there, rules unchanged.
+  - Described per-PR review as a second workflow.
+
 ## 2026-08-24
 
 ### Planning

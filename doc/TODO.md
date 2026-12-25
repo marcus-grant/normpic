@@ -34,8 +34,9 @@ Authoritative planning artifacts for v0.1:
 
 ## Development rules
 
-See [CONTRIBUTE.md](CONTRIBUTE.md) for TDD, the quality gate, commits,
-QA, and documentation discipline.
+See [CONTRIBUTE.md](CONTRIBUTE.md) for TDD, the quality gate, commits
+and documentation discipline.
+See [QA.md](QA.md) for quality assurance and the review workflows.
 Domain rules specific to normpic, not covered there:
 
 - Lazy processing by default: skip unchanged pics.
@@ -102,21 +103,66 @@ demonstrated downstream cost.
 - [ ] Remove the dry-run caveat note from `doc/guides/cli.md`.
 - [ ] Delete the ROADMAP entry.
 
-### Isolate NORMPIC_ environment variables in the CLI tests
+### Guest gallery: identity, ignore list and renditions
 
-`test/integration/test_cli.py` does not clear the environment, so five
-tests fail for any developer with `NORMPIC_SOURCE_DIR` or
-`NORMPIC_DEST_DIR` set in their shell.
-Env sits above config in the precedence chain, so a live variable
-overrides the config the tests set up.
+Scope for a gallery of photos collected from many guests and cameras.
+This section records what is settled and what is open.
+Each change gets its own plan and branch.
+Contract changes are v0.2 work and land in
+[architecture/manifest-contract.md](architecture/manifest-contract.md).
 
-- [ ] Branch `tst/isolate-cli-env` from main.
-- [ ] Failing test: confirm the five failures reproduce with the
-      variables set, and pass without them.
-- [ ] Clear all `NORMPIC_*` variables in a fixture applied to the
-      module.
-- [ ] Confirm the suite passes both with and without the variables set
-      in the shell.
+Settled:
+
+- Identity comes from the original files only.
+  - A collection normally has one source folder.
+  - Its files are the originals, whatever their quality.
+  - normpic runs once per collection.
+- Every filename carries a short b3c32 content-hash code, such as ABC123.
+  - The code comes from the original file.
+  - Adding photos never renames the ones already published.
+  - The live wedding gallery is renamed once, which is accepted.
+- `--ignore-file PATH` names a plain-text file with one code per line.
+  - Blank lines and lines that start with `#` are skipped.
+  - A code is matched against the full hash.
+  - A code that matches more than one photo is refused.
+  - A code that matches no photo is an error that names the code.
+- `--rendition CLASS=DIR` declares a folder of supplied renditions.
+  - It can be repeated, and only a few collections need it.
+  - CLASS is `display`, `preview` or `thumb`.
+  - A supplied file pairs with the original of the same filename stem.
+  - An original without a supplied file is normal.
+  - A supplied file without an original is an error that names the file.
+  - Ignoring an original drops its supplied renditions too.
+- Photos with no usable time sort last.
+  - Today `normpic/template/filename.py` names them from the current time.
+  - So two runs give the same photo two different names.
+
+POTENTIALLY PROBLEMATIC decision, to be documented in these terms:
+
+- Names come from the raw reported time plus the hash code.
+- They never come from a corrected time.
+- So sort order no longer follows filenames.
+
+Open:
+
+- How the manifest records supplied renditions for each original.
+- What `--dest-dir` names:
+  - the collection's folder, or
+  - the `original` folder inside it, as today.
+- How byte-identical originals are handled, since they share one code.
+
+Deferred: perceptual hashing, tags, comments and per-camera clock offsets.
+
+### Honor NORMPIC_CONFIG_PATH in the CLI
+
+`doc/guides/environment-variables.md` says that `NORMPIC_CONFIG_PATH`
+selects the config file.
+The command ignores it and reads only `--config` or `./config.json`.
+
+- [ ] Branch `fix/config-path-env` from main.
+- [ ] Failing test: `NORMPIC_CONFIG_PATH` alone selects the config file.
+- [ ] Test: `--config` beats `NORMPIC_CONFIG_PATH`.
+- [ ] Make the command read the variable.
 
 ### Clean up the manager modules
 
