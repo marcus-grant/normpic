@@ -1,7 +1,15 @@
 """Integration tests for manifest loading and validation workflow."""
 
 import json
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
 
+import piexif
+import pytest
+from PIL import Image
+
+from normpic.manager import manifest_manager
 from normpic.manager.photo_manager import organize_photos
 from normpic.manager.manifest_manager import (
     load_existing_manifest,
@@ -201,9 +209,9 @@ class TestSourceManifestWorkflow:
             Model="EOS R5",
         )
 
-        # Write a valid manifest up front with the real hash so hash-keyed
-        # reconciliation in organize_photos can resolve the source pic.
-        real_hash = content_id((source_dir / "IMG_001.jpg").read_bytes())
+        # The entry matches the real file, so nothing needs an update.
+        photo = source_dir / "IMG_001.jpg"
+        stat = photo.stat()
         existing = {
             "version": "0.1.0",
             "collection_name": "test",
@@ -211,30 +219,31 @@ class TestSourceManifestWorkflow:
             "collection_root": ".",
             "pic": [
                 {
-                    "source_path": str(source_dir / "IMG_001.jpg"),
-                    "dest_path": str(source_dir / "IMG_001.jpg"),
-                    "hash": real_hash,
-                    "size_bytes": (source_dir / "IMG_001.jpg").stat().st_size,
-                    "mtime": "2024-01-01T00:00:00Z",
-                    "timestamp": None,
-                    "timestamp_source": None,
-                    "camera": None,
-                    "gps": None,
-                    "errors": [],
+                    "hash": content_id(photo.read_bytes()),
+                    "size_bytes": stat.st_size,
+                    "mtime": datetime.fromtimestamp(
+                        stat.st_mtime, tz=timezone.utc
+                    ).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+                    "timestamp": "2024-01-01T10:00:00.000000Z",
+                    "timestamp_source": "exif",
+                    "camera": "EOS R5",
                     "relative_path": "IMG_001.jpg",
                 }
             ],
         }
         manifest_path = source_dir / "manifest.json"
         manifest_path.write_text(json.dumps(existing), encoding="utf-8")
-        mtime_before = manifest_path.stat().st_mtime
+        bytes_before = manifest_path.read_bytes()
+        mtime_before = manifest_path.stat().st_mtime_ns
 
         organize_photos(
             source_dir=source_dir, dest_dir=dest_dir, collection_name="test"
         )
 
-        mtime_after = manifest_path.stat().st_mtime
-        assert mtime_after == mtime_before, "source manifest.json must not be rewritten"
+        assert manifest_path.read_bytes() == bytes_before
+        assert manifest_path.stat().st_mtime_ns == mtime_before, (
+            "source manifest.json must not be rewritten"
+        )
 
 
 class TestCopyManifestFields:
@@ -266,3 +275,132 @@ class TestCopyManifestFields:
         ]
         assert [r.get("timestamp_source") for r in records] == ["exif"] * 3
         assert [r.get("camera") for r in records] == ["EOS R5"] * 3
+
+
+def _save_photo(path: Path, second: int, color: str = "red") -> str:
+    """Write a photo taken at the given second and return its content id."""
+    exif = {
+        "0th": {piexif.ImageIFD.Model: b"EOS R5"},
+        "Exif": {
+            piexif.ExifIFD.DateTimeOriginal: f"2024:01:01 10:00:{second:02}".encode()
+        },
+    }
+    Image.new("RGB", (32, 32), color).save(path, "JPEG", exif=piexif.dump(exif))
+    return content_id(path.read_bytes())
+
+
+def _hashes(folder: Path) -> dict[str, str]:
+    """Return {relative_path: hash} from the manifest in a folder."""
+    records = json.loads((folder / "manifest.json").read_text())["pic"]
+    return {r["relative_path"]: r["hash"] for r in records}
+
+
+class TestSourceManifestUpdate:
+    """The source manifest follows the photo folder on every run."""
+
+    @pytest.fixture
+    def folders(self, tmp_path: Path) -> tuple[Path, Path]:
+        """Return a photo folder and an output folder after a first run."""
+        source_dir = tmp_path / "source"
+        dest_dir = tmp_path / "dest"
+        source_dir.mkdir()
+        dest_dir.mkdir()
+        _save_photo(source_dir / "a.jpg", 1)
+        _save_photo(source_dir / "b.jpg", 2)
+        organize_photos(source_dir, dest_dir, "test")
+        return source_dir, dest_dir
+
+    def test_added_photo(self, folders):
+        """A new photo gets an entry, and only that photo is hashed."""
+        source_dir, dest_dir = folders
+        before = _hashes(source_dir)
+        added = _save_photo(source_dir / "c.jpg", 3)
+
+        with patch.object(
+            manifest_manager, "content_id", wraps=content_id
+        ) as mock_hash:
+            organize_photos(source_dir, dest_dir, "test")
+
+        assert mock_hash.call_count == 1
+        assert _hashes(source_dir) == {**before, "c.jpg": added}
+        assert added in _hashes(dest_dir).values()
+        links = {p.resolve().name for p in dest_dir.iterdir() if p.is_symlink()}
+        assert links == {"a.jpg", "b.jpg", "c.jpg"}
+
+    def test_edited_photo(self, folders):
+        """An edited photo gets its new hash in both manifests."""
+        source_dir, dest_dir = folders
+        before = _hashes(source_dir)
+        edited = _save_photo(source_dir / "a.jpg", 1, "blue")
+
+        organize_photos(source_dir, dest_dir, "test")
+
+        assert edited != before["a.jpg"]
+        assert _hashes(source_dir) == {**before, "a.jpg": edited}
+        assert set(_hashes(dest_dir).values()) == {edited, before["b.jpg"]}
+
+    def test_removed_photo(self, folders):
+        """The entry of a photo whose file is gone is dropped."""
+        source_dir, dest_dir = folders
+        before = _hashes(source_dir)
+        (source_dir / "a.jpg").unlink()
+
+        organize_photos(source_dir, dest_dir, "test")
+
+        assert _hashes(source_dir) == {"b.jpg": before["b.jpg"]}
+
+    def test_unpublished_photo_keeps_its_entry(self, folders):
+        """Only the photo folder decides which entries stay."""
+        source_dir, dest_dir = folders
+        before = _hashes(source_dir)
+        copy_path = dest_dir / "manifest.json"
+        copy = json.loads(copy_path.read_text())
+        copy["pic"] = [r for r in copy["pic"] if r["hash"] != before["a.jpg"]]
+        copy_path.write_text(json.dumps(copy))
+        added = _save_photo(source_dir / "c.jpg", 3)
+
+        organize_photos(source_dir, dest_dir, "test")
+
+        assert _hashes(source_dir) == {**before, "c.jpg": added}
+
+    def test_unchanged_run_does_not_rewrite(self, folders):
+        """A second run without changes leaves the file alone."""
+        source_dir, dest_dir = folders
+        manifest_path = source_dir / "manifest.json"
+        bytes_before = manifest_path.read_bytes()
+        mtime_before = manifest_path.stat().st_mtime_ns
+
+        organize_photos(source_dir, dest_dir, "test")
+
+        assert manifest_path.read_bytes() == bytes_before
+        assert manifest_path.stat().st_mtime_ns == mtime_before
+
+    @pytest.mark.parametrize("force", [False, True])
+    def test_stored_hash_is_kept_unless_forced(self, folders, force):
+        """A matching entry keeps its stored hash; --force hashes again."""
+        source_dir, dest_dir = folders
+        real = _hashes(source_dir)
+        wrong = "b3c32:" + "0" * 24
+        manifest_path = source_dir / "manifest.json"
+        manifest_path.write_text(
+            manifest_path.read_text().replace(real["a.jpg"], wrong)
+        )
+
+        organize_photos(source_dir, dest_dir, "test", force=force)
+
+        assert _hashes(source_dir)["a.jpg"] == (real["a.jpg"] if force else wrong)
+
+    def test_shared_filename_stops_the_run(self, folders):
+        """Two photos with one filename stop the run before it writes."""
+        source_dir, dest_dir = folders
+        published = (dest_dir / "manifest.json").read_bytes()
+        links = sorted(p.name for p in dest_dir.iterdir())
+        _save_photo(source_dir / "c.jpg", 1, "blue")
+
+        with pytest.raises(RuntimeError) as error:
+            organize_photos(source_dir, dest_dir, "test")
+
+        for name in ("a.jpg", "c.jpg", "test-20240101T100001-eos.jpg"):
+            assert name in str(error.value)
+        assert (dest_dir / "manifest.json").read_bytes() == published
+        assert sorted(p.name for p in dest_dir.iterdir()) == links
