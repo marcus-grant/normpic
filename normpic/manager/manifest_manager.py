@@ -339,7 +339,10 @@ def build_source_manifest(
 
 
 def update_source_manifest(
-    source_dir: Path, collection_name: str, force: bool = False
+    source_dir: Path,
+    collection_name: str,
+    force: bool = False,
+    dry_run: bool = False,
 ) -> Manifest:
     """Bring source_dir/manifest.json up to date with the photos beside it.
 
@@ -349,6 +352,7 @@ def update_source_manifest(
         source_dir: Source photo directory
         collection_name: Name used when there is no valid manifest yet
         force: If True, hash every photo again
+        dry_run: If True, write nothing to source_dir
 
     Returns:
         The up-to-date source Manifest
@@ -364,7 +368,8 @@ def update_source_manifest(
             pic=current.pic,
             collection_root=current.collection_root,
         )
-    ManifestManager(source_dir / "manifest.json").save_manifest(current)
+    if not dry_run:
+        ManifestManager(source_dir / "manifest.json").save_manifest(current)
     return current
 
 

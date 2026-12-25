@@ -34,7 +34,7 @@ def organize_photos(
         dest_dir: Destination directory for organized photos
         collection_name: Name of the photo collection
         collection_description: Optional description of the collection
-        dry_run: If True, generate manifest without creating symlinks
+        dry_run: If True, create no symlinks and write nothing to source_dir
         force: If True, hash every photo again
 
     Returns:
@@ -44,7 +44,9 @@ def organize_photos(
     error_handler = ErrorHandler()
 
     # Update the source manifest before anything reads it
-    source_manifest = update_source_manifest(source_dir, collection_name, force)
+    source_manifest = update_source_manifest(
+        source_dir, collection_name, force, dry_run
+    )
 
     # Load existing manifest for incremental processing
     manifest_filename = "manifest.dryrun.json" if dry_run else "manifest.json"

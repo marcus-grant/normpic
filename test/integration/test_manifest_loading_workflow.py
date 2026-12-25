@@ -404,3 +404,27 @@ class TestSourceManifestUpdate:
             assert name in str(error.value)
         assert (dest_dir / "manifest.json").read_bytes() == published
         assert sorted(p.name for p in dest_dir.iterdir()) == links
+
+    def test_dry_run_creates_no_source_manifest(self, folders):
+        """A dry run leaves a photo folder without a manifest as it was."""
+        source_dir, dest_dir = folders
+        (source_dir / "manifest.json").unlink()
+
+        organize_photos(source_dir, dest_dir, "test", dry_run=True)
+
+        assert sorted(p.name for p in source_dir.iterdir()) == ["a.jpg", "b.jpg"]
+
+    def test_dry_run_leaves_outdated_source_manifest(self, folders):
+        """A dry run uses up-to-date entries but does not save them."""
+        source_dir, dest_dir = folders
+        manifest_path = source_dir / "manifest.json"
+        bytes_before = manifest_path.read_bytes()
+        kept = _hashes(source_dir)["b.jpg"]
+        edited = _save_photo(source_dir / "a.jpg", 1, "blue")
+        names_before = sorted(p.name for p in source_dir.iterdir())
+
+        result = organize_photos(source_dir, dest_dir, "test", dry_run=True)
+
+        assert {pic.hash for pic in result.pic} == {edited, kept}
+        assert manifest_path.read_bytes() == bytes_before
+        assert sorted(p.name for p in source_dir.iterdir()) == names_before
