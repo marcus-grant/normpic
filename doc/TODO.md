@@ -1,13 +1,10 @@
 # NormPic TODO
 
-## Current Status: v0.2 planning
+## Current Status: v0.1.2, the guest gallery
 
-Post-v0.1 is contract-free and opportunistic: see ROADMAP.md.
-We will be picking out good next items that are more self contained.
-Eventually a picture of v0.2 will form.
-Then we will pick out a sequence and remove ROADMAP items.
-Those items will be given mechanistic details and
-added to this TODO list.
+The guest gallery work ships as v0.1.2 and keeps the manifest format.
+v0.2 is EXIF editing and comes after it.
+Other ideas wait in [ROADMAP.md](ROADMAP.md).
 Any contract change lands in
 [architecture/manifest-contract.md](architecture/manifest-contract.md),
 which holds the frozen v0.1 contract.
@@ -47,10 +44,8 @@ Domain rules specific to normpic, not covered there:
 ### Guest gallery: identity, ignore list and renditions
 
 Scope for a gallery of photos collected from many guests and cameras.
-This section records what is settled and what is open.
+It ships as v0.1.2, and the manifest format does not change.
 Each change gets its own plan and branch.
-Contract changes are v0.2 work and land in
-[architecture/manifest-contract.md](architecture/manifest-contract.md).
 
 Settled:
 
@@ -61,12 +56,18 @@ Settled:
 - Every filename carries a short b3c32 content-hash code, such as ABC123.
   - The code comes from the original file.
   - Adding photos never renames the ones already published.
-  - The live wedding gallery is renamed once, which is accepted.
+  - The live wedding gallery is renamed once.
+  - Its links to single photos change, which is accepted.
 - `--ignore-file PATH` names a plain-text file with one code per line.
   - Blank lines and lines that start with `#` are skipped.
   - A code is matched against the full hash.
   - A code that matches more than one photo is refused.
   - A code that matches no photo is an error that names the code.
+- An ignored photo is never treated as removed.
+  - It stays in the photo folder and in the source manifest.
+  - Only its published output goes.
+  - A removed photo is one whose file is gone from the photo folder.
+  - Taking its code off the ignore list restores it under the same name.
 - `--rendition CLASS=DIR` declares a folder of supplied renditions.
   - It can be repeated, and only a few collections need it.
   - CLASS is `display`, `preview` or `thumb`.
@@ -74,14 +75,23 @@ Settled:
   - An original without a supplied file is normal.
   - A supplied file without an original is an error that names the file.
   - Ignoring an original drops its supplied renditions too.
+- Each class has its own manifest, in today's format.
+  - A supplied file gets the filename stem of its original, code included.
+  - Only the extension may differ.
+  - A photo that is not in a class's manifest had no supplied file.
+  - Galleria reads supplied `display` files only, for now.
+- `--dest-dir` will name the collection's folder.
+  - Originals go in `original/`, with `original/manifest.json`.
+  - Each supplied class goes in `CLASS/`, with `CLASS/manifest.json`.
+- Byte-identical originals are listed once, and the others are reported.
+  - Which one is listed must not change between runs.
+- The source manifest gets a filename other than `manifest.json`.
+  - So no consumer can mistake it for the copy manifest.
+  - The files already in photo folders need a plan.
 - Photos with no usable time sort last.
   - Today `normpic/template/filename.py` names them from the current time.
+  - `normpic/manager/photo_manager.py` does the same in two places.
   - So two runs give the same photo two different names.
-- An ignored photo is never treated as removed.
-  - It stays in the photo folder and in the source manifest.
-  - Only its published output goes.
-  - A removed photo is one whose file is gone from the photo folder.
-  - Taking its code off the ignore list restores it under the same name.
 
 POTENTIALLY PROBLEMATIC decision, to be documented in these terms:
 
@@ -89,20 +99,25 @@ POTENTIALLY PROBLEMATIC decision, to be documented in these terms:
 - They never come from a corrected time.
 - So sort order no longer follows filenames.
 
-Open:
+Deferred:
 
-- How the manifest records supplied renditions for each original.
-- What `--dest-dir` names:
-  - the collection's folder, or
-  - the `original` folder inside it, as today.
-- How byte-identical originals are handled, since they share one code.
-- How a reader tells the source manifest from the copy manifest.
 - Whether normpic should read GPS from photos.
   - It never has, and no consumer uses it.
 - Whether published originals keep the GPS location in their EXIF data.
   - They are published unchanged, so today they do.
+- Perceptual hashing, tags, comments and per-camera clock offsets.
 
-Deferred: perceptual hashing, tags, comments and per-camera clock offsets.
+### EXIF editing: a discussion to hold
+
+This is v0.2, after the guest gallery.
+It starts with a discussion with the maintainer.
+Nothing is planned or designed before that.
+
+- It likely changes the manifest contract.
+- It may change filenames.
+- Its first known use is the timezone offset of the wedding photos.
+  - See marcustack's `doc/ecosystem.md`.
+  - The section is "Wedding gallery: EXIF timezone offset".
 
 ### Honor NORMPIC_CONFIG_PATH in the CLI
 
