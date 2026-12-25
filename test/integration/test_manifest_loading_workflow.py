@@ -235,3 +235,34 @@ class TestSourceManifestWorkflow:
 
         mtime_after = manifest_path.stat().st_mtime
         assert mtime_after == mtime_before, "source manifest.json must not be rewritten"
+
+
+class TestCopyManifestFields:
+    """Guards on the metadata every copy manifest record carries."""
+
+    def test_copy_manifest_records_exif_fields(self, create_photo_with_exif, tmp_path):
+        """Every record of photos with EXIF has time, time source and camera."""
+        source_dir = tmp_path / "source"
+        dest_dir = tmp_path / "dest"
+        source_dir.mkdir()
+        dest_dir.mkdir()
+        for second in range(3):
+            create_photo_with_exif(
+                source_dir / f"IMG_00{second}.jpg",
+                DateTimeOriginal=f"2024:01:01 10:00:0{second}",
+                Make="Canon",
+                Model="EOS R5",
+            )
+
+        organize_photos(
+            source_dir=source_dir, dest_dir=dest_dir, collection_name="test"
+        )
+
+        records = json.loads((dest_dir / "manifest.json").read_text())["pic"]
+        assert [r.get("timestamp") for r in records] == [
+            "2024-01-01T10:00:00.000000Z",
+            "2024-01-01T10:00:01.000000Z",
+            "2024-01-01T10:00:02.000000Z",
+        ]
+        assert [r.get("timestamp_source") for r in records] == ["exif"] * 3
+        assert [r.get("camera") for r in records] == ["EOS R5"] * 3
