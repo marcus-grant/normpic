@@ -1,8 +1,13 @@
 """Shared test fixtures for photo creation and EXIF testing."""
 
+import os
+from pathlib import Path
+
 import pytest
 from PIL import Image
 import piexif
+
+from test.helpers.git import git, run
 
 
 @pytest.fixture
@@ -118,3 +123,21 @@ def sample_gps_locations():
         "london": {"lat": 51.5074, "lon": -0.1278},
         "tokyo": {"lat": 35.6762, "lon": 139.6503},
     }
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Return a temporary repository on main with one commit and no hooks."""
+    names = run(["git", "rev-parse", "--local-env-vars"], tmp_path).stdout
+    for name in names.split():
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+    path = tmp_path / "repo"
+    path.mkdir()
+    git(path, "init", "--initial-branch=main")
+    git(path, "config", "--local", "user.name", "Test Author")
+    git(path, "config", "--local", "user.email", "test@example.invalid")
+    git(path, "commit", "--allow-empty", "-m", "Base")
+    return path

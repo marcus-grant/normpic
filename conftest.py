@@ -11,6 +11,7 @@ from test.fixtures import (
     sample_camera_data,
     burst_sequence_timestamps,
     sample_gps_locations,
+    repo,
 )
 
 
