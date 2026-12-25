@@ -33,8 +33,7 @@ never serialized into the manifest.
       "mtime": "2025-08-09T13:20:34Z",
       "timestamp": "2025-08-09T13:20:34Z",
       "timestamp_source": "exif",
-      "camera": "Canon EOS R5",
-      "gps": {"lat": 47.6062, "lon": -122.3321}
+      "camera": "Canon EOS R5"
     }
   ]
 }
@@ -44,6 +43,11 @@ Optional and nullable fields are omitted when unset rather than
 emitted as null.
 A consumer must treat an absent field and a null field as equivalent.
 See the contract for the full required and optional split.
+normpic does not read GPS today, so its manifests have no `gps` field.
+
+Read the manifest in the output folder.
+The `manifest.json` in the photo folder is normpic's source manifest, and
+its `relative_path` values are the original filenames.
 
 ## Loading a manifest
 

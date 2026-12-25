@@ -1,9 +1,10 @@
 """Manifest management functionality."""
 
 import json
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional, Dict, Any, Union
+from typing import Optional, Dict, Any, List, Union
 
 from jsonschema import ValidationError
 
@@ -12,6 +13,7 @@ from normpic.util.hash import content_id
 from ..model.manifest import Manifest
 from ..model.pic import Pic
 from ..serializer.manifest import ManifestSerializer
+from ..util.exif import extract_camera_info, extract_exif_data, manifest_exif_values
 from ..util.manifest_validate import impl_validate
 
 
@@ -284,35 +286,53 @@ def load_source_manifest(source_dir: Path) -> Optional[Manifest]:
     return manifest
 
 
-def build_source_manifest(source_dir: Path, collection_name: str) -> Manifest:
+def build_source_manifest(
+    source_dir: Path,
+    collection_name: str,
+    prior: Optional[Manifest] = None,
+    force: bool = False,
+) -> Manifest:
     """Scan source_dir and build a contract-shaped source Manifest.
+
+    Only the files in source_dir decide which photos have an entry.
+    What is published, or left out of the copy manifest, plays no part.
 
     Args:
         source_dir: Source photo directory to scan
         collection_name: Name for the manifest's collection_name field
+        prior: Earlier source manifest; a photo whose name, size and mtime
+            match its entry there keeps that entry and is not hashed
+        force: If True, hash every photo even when its entry matches
 
     Returns:
         Manifest covering all supported photos found in source_dir
     """
     photo_extensions = {".jpg", ".jpeg", ".png", ".heic", ".webp"}
-    manager = ManifestManager()
+    stored: Dict[str, Pic] = {}
+    # Entries under any other collection_root name files somewhere else.
+    if prior is not None and prior.collection_root == "." and not force:
+        stored = {pic.relative_path: pic for pic in prior.pic}
+
     pics = []
     for f in sorted(source_dir.iterdir()):
         if not f.is_file() or f.suffix.lower() not in photo_extensions:
             continue
         stat = f.stat()
-        file_hash = manager.compute_file_hash(f)
         mtime_str = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime(
             "%Y-%m-%dT%H:%M:%S.%fZ"
         )
-        pics.append(
-            Pic(
-                hash=file_hash,
+        pic = stored.get(f.name)
+        if pic is None or pic.size_bytes != stat.st_size or pic.mtime != mtime_str:
+            pic = Pic(
+                hash=content_id(f.read_bytes()),
                 size_bytes=stat.st_size,
                 mtime=mtime_str,
                 relative_path=f.name,
             )
-        )
+        # Older versions wrote no timestamp_source, so this fills those in too.
+        if pic.timestamp_source is None:
+            pic = _with_exif(pic, f)
+        pics.append(pic)
     return Manifest(
         version="0.1.0",
         collection_name=collection_name,
@@ -320,6 +340,75 @@ def build_source_manifest(source_dir: Path, collection_name: str) -> Manifest:
         pic=pics,
         collection_root=".",
     )
+
+
+def _with_exif(pic: Pic, photo_path: Path) -> Pic:
+    """Return a source manifest entry with the EXIF values of its photo.
+
+    An entry whose photo's EXIF cannot be read is returned as it is.
+    """
+    try:
+        timestamp, camera = manifest_exif_values(
+            extract_exif_data(photo_path), extract_camera_info(photo_path)
+        )
+    except Exception:
+        # piexif raises many error types on damaged files; the photo is still
+        # in the folder, so it keeps its entry.
+        return pic
+    return replace(
+        pic,
+        timestamp=timestamp,
+        timestamp_source="exif" if timestamp else None,
+        camera=camera,
+    )
+
+
+def update_source_manifest(
+    source_dir: Path,
+    collection_name: str,
+    force: bool = False,
+    dry_run: bool = False,
+) -> Manifest:
+    """Bring source_dir/manifest.json up to date with the photos beside it.
+
+    The file is written only when an entry changed.
+
+    Args:
+        source_dir: Source photo directory
+        collection_name: Name used when there is no valid manifest yet
+        force: If True, hash every photo again
+        dry_run: If True, write nothing to source_dir
+
+    Returns:
+        The up-to-date source Manifest
+    """
+    prior = load_source_manifest(source_dir)
+    current = build_source_manifest(source_dir, collection_name, prior, force)
+    if prior is not None:
+        if prior.collection_root == "." and _same_entries(prior, current):
+            return prior
+        current = replace(
+            prior,
+            generated_at=current.generated_at,
+            pic=current.pic,
+            collection_root=current.collection_root,
+        )
+    if not dry_run:
+        ManifestManager(source_dir / "manifest.json").save_manifest(current)
+    return current
+
+
+def _same_entries(one: Manifest, other: Manifest) -> bool:
+    """Return whether two manifests hold the same entries, in any order."""
+
+    def entries(manifest: Manifest) -> List[Dict[str, Any]]:
+        """Return the entries as dicts, sorted by path."""
+        return sorted(
+            (pic.to_dict() for pic in manifest.pic),
+            key=lambda entry: entry["relative_path"],
+        )
+
+    return entries(one) == entries(other)
 
 
 def build_hash_keyed_source_index(manifest: Manifest) -> Dict[str, Pic]:

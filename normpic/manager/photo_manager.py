@@ -2,17 +2,16 @@
 
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from ..model.manifest import Manifest
 from ..model.pic import Pic
-from ..util.exif import extract_exif_data, extract_camera_info
+from ..util.exif import extract_exif_data, extract_camera_info, manifest_exif_values
 from ..template.filename import generate_filename
 from ..serializer.manifest import ManifestSerializer
 from .manifest_manager import (
     ManifestManager,
-    load_source_manifest,
-    build_source_manifest,
+    update_source_manifest,
     build_hash_keyed_source_index,
 )
 from ..template.filename import BASE32_ALPHABET, get_camera_code, format_timestamp
@@ -35,8 +34,8 @@ def organize_photos(
         dest_dir: Destination directory for organized photos
         collection_name: Name of the photo collection
         collection_description: Optional description of the collection
-        dry_run: If True, generate manifest without creating symlinks
-        force: If True, bypass stat-skip and rehash every file
+        dry_run: If True, create no symlinks and write nothing to source_dir
+        force: If True, hash every photo again
 
     Returns:
         Manifest object with organized photo information
@@ -44,11 +43,10 @@ def organize_photos(
     # Initialize error handler
     error_handler = ErrorHandler()
 
-    # Read or create the source collection manifest
-    source_manifest = load_source_manifest(source_dir)
-    if source_manifest is None:
-        source_manifest = build_source_manifest(source_dir, collection_name)
-        ManifestManager(source_dir / "manifest.json").save_manifest(source_manifest)
+    # Update the source manifest before anything reads it
+    source_manifest = update_source_manifest(
+        source_dir, collection_name, force, dry_run
+    )
 
     # Load existing manifest for incremental processing
     manifest_filename = "manifest.dryrun.json" if dry_run else "manifest.json"
@@ -61,10 +59,8 @@ def organize_photos(
         build_hash_keyed_source_index(existing_manifest) if existing_manifest else {}
     )
 
-    # Path-keyed index from source manifest for stat-based hash reuse only.
-    # Keyed by relative_path (= f.name per build_source_manifest). No source_path
-    # used here; stable through commit 5 field deletions.
-    path_index = {pic.relative_path: pic for pic in source_manifest.pic}
+    # The source manifest is up to date, so its hashes are the photos' hashes.
+    source_hashes = {pic.relative_path: pic.hash for pic in source_manifest.pic}
 
     # Find all files in source directory and handle supported/unsupported formats
     photo_extensions = {".jpg", ".jpeg", ".png", ".heic", ".webp"}
@@ -72,34 +68,18 @@ def organize_photos(
 
     for file_path in source_dir.iterdir():
         if file_path.is_file():
-            if file_path.suffix.lower() in photo_extensions:
+            if file_path.name in source_hashes:
                 source_photos.append(file_path)
-            else:
+            elif file_path.suffix.lower() not in photo_extensions:
                 error_handler.handle_unsupported_format(file_path)
 
-    # Hash-keyed change detection with stat-skip for unchanged files.
-    # When force=True the stat-skip is bypassed and every file is rehashed.
-    _fmt = "%Y-%m-%dT%H:%M:%S.%fZ"
+    # Hash-keyed change detection
     photos_to_process = []
     unchanged_pics = []
 
     for photo_path in source_photos:
-        stat = photo_path.stat()
-        current_mtime = stat.st_mtime
-        current_mtime_str = datetime.fromtimestamp(
-            current_mtime, tz=timezone.utc
-        ).strftime(_fmt)
-
-        prior_pic = path_index.get(photo_path.name)
-        if (
-            not force
-            and prior_pic is not None
-            and current_mtime_str == prior_pic.mtime
-            and stat.st_size == prior_pic.size_bytes
-        ):
-            current_hash = prior_pic.hash
-        else:
-            current_hash = content_id(photo_path.read_bytes())
+        current_mtime = photo_path.stat().st_mtime
+        current_hash = source_hashes[photo_path.name]
 
         if not manifest_manager.needs_reprocessing_by_hash(
             current_hash, hash_index, current_mtime, dest_dir
@@ -146,11 +126,14 @@ def organize_photos(
     ordered_pics = _order_photos_with_burst_preservation(pics_with_metadata)
 
     # Create Pic objects with proper filenames for newly processed photos
-    newly_processed_pics = _create_ordered_pics(ordered_pics, collection_name, dest_dir)
+    newly_processed_pics = _create_ordered_pics(
+        ordered_pics, collection_name, dest_dir, source_hashes
+    )
 
     # Combine unchanged pics with newly processed pics
     # Note: This is simplified - proper ordering would require reordering all pics together
     all_pics = unchanged_pics + newly_processed_pics
+    _refuse_shared_filenames(all_pics, source_manifest)
 
     # Create symlinks for newly processed photos (unless dry-run)
     if not dry_run:
@@ -283,8 +266,30 @@ def _order_photos_temporally(pics_data):
     return sorted(pics_data, key=sort_key)
 
 
-def _create_ordered_pics(pics_data, collection_name: str, dest_dir: Path) -> List[Pic]:
-    """Create Pic objects with proper filenames and metadata."""
+def _refuse_shared_filenames(pics: List[Pic], source_manifest: Manifest) -> None:
+    """Raise RuntimeError if two different photos would get one filename."""
+    source_index = build_hash_keyed_source_index(source_manifest)
+    named: Dict[str, Pic] = {}
+    for pic in pics:
+        other = named.setdefault(pic.relative_path, pic)
+        if other.hash != pic.hash:
+            raise RuntimeError(
+                f"{source_index[other.hash].relative_path} and "
+                f"{source_index[pic.hash].relative_path} "
+                f"would get the same filename: {pic.relative_path}"
+            )
+
+
+def _create_ordered_pics(
+    pics_data,
+    collection_name: str,
+    dest_dir: Path,
+    source_hashes: Optional[Dict[str, str]] = None,
+) -> List[Pic]:
+    """Create Pic objects with proper filenames and metadata.
+
+    A photo is hashed only when source_hashes, keyed by filename, is not given.
+    """
     from datetime import datetime
     from collections import defaultdict
 
@@ -344,10 +349,14 @@ def _create_ordered_pics(pics_data, collection_name: str, dest_dir: Path) -> Lis
             # else: dest_filename already set for single photos
 
             # Calculate file metadata
-            timestamp_source = "exif" if exif_data.timestamp else "filename"
+            taken, camera = manifest_exif_values(exif_data, camera_info)
+            timestamp_source = "exif" if taken else "filename"
             stat = photo_path.stat()
             file_size = stat.st_size
-            file_hash = content_id(photo_path.read_bytes())
+            if source_hashes is None:
+                file_hash = content_id(photo_path.read_bytes())
+            else:
+                file_hash = source_hashes[photo_path.name]
             file_mtime = datetime.fromtimestamp(
                 stat.st_mtime, tz=timezone.utc
             ).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
@@ -358,9 +367,9 @@ def _create_ordered_pics(pics_data, collection_name: str, dest_dir: Path) -> Lis
                 hash=file_hash,
                 size_bytes=file_size,
                 mtime=file_mtime,
-                timestamp=exif_data.timestamp,
+                timestamp=taken,
                 timestamp_source=timestamp_source,
-                camera=camera_info.model if camera_info else None,
+                camera=camera,
                 gps={"lat": exif_data.gps_latitude, "lon": exif_data.gps_longitude}
                 if exif_data.gps_latitude and exif_data.gps_longitude
                 else None,

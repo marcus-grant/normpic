@@ -31,20 +31,21 @@ for pic in copy_manifest.pic:
 - Creates parent directories as needed
 - Uses absolute path resolution for symlinks
 - Skips existing symlinks (no overwrite)
-- Preserves original files (read-only approach)
+- Never changes the original photos
 
 ### Directory Structure
 
 ```
 source/                          # Original photos
-├── IMG_001.jpg
-├── IMG_002.jpg
-└── IMG_003.jpg
+|-- manifest.json                # Source manifest
+|-- IMG_001.jpg
+|-- IMG_002.jpg
+`-- IMG_003.jpg
 
 destination/
-├── manifest.json                # Generated manifest
-└── wedding-25-11-07T103045-r5a.jpg -> /full/path/to/source/IMG_001.jpg
-└── wedding-25-11-07T103047-r5a.jpg -> /full/path/to/source/IMG_002.jpg
+|-- manifest.json                # Copy manifest
+`-- wedding-25-11-07T103045-r5a.jpg -> /full/path/to/source/IMG_001.jpg
+`-- wedding-25-11-07T103047-r5a.jpg -> /full/path/to/source/IMG_002.jpg
 ```
 
 ## File Format Support
@@ -99,7 +100,7 @@ def validate_paths(self) -> None:
 
 - Source paths are resolved to absolute paths for symlinks
 - Destination directories created recursively if needed
-- No modification of source directory structure
+- Nothing but the source manifest is written to the source directory
 
 ## Filesystem Utilities Module
 

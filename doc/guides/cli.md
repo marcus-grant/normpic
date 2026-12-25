@@ -37,13 +37,13 @@ normpic
 # Use custom config file
 normpic --config /path/to/my-config.json
 
-# Dry run mode (no symlinks created)
+# Dry run (no symlinks, nothing written to the photo folder)
 normpic --dry-run
 
 # Verbose output
 normpic --verbose
 
-# Force reprocessing (ignore existing results)  
+# Hash every photo again (ignore stored hashes)
 normpic --force
 
 # Override configuration with CLI arguments
@@ -136,14 +136,14 @@ normpic --config wedding-config.json --verbose
 | `--config PATH` | Path to configuration file | `./config.json` |
 | `--dry-run` | Generate manifest without creating symlinks | False |
 | `--verbose` | Show detailed processing information | False |
-| `--force` | Reprocess everything, ignoring cache | False |
+| `--force` | Hash every photo again, ignoring stored hashes | False |
 | `--help` | Show help message | - |
 
->**Note:** `--dry-run`: it creates no symlinks and writes the copy
->manifest as `manifest.dryrun.json`, but it still writes
->`manifest.json` into the source directory.
->This is a known bug tracked in `doc/ROADMAP.md`; a dry run is not
->side-effect free.
+A normal run keeps a source manifest, `manifest.json`, in the photo folder.
+It is updated on every run.
+`--dry-run` writes nothing to the photo folder.
+It writes only `manifest.dryrun.json`, in the output folder.
+See [modules/README.md](../modules/README.md) for the manifest details.
 
 ## Output
 

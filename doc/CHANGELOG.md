@@ -5,6 +5,22 @@ Each entry filed under a date header with the branch that produced it.
 
 ## 2026-12-25
 
+### fix/source-manifest
+
+- Brought the source manifest up to date on every run.
+  - A photo added or edited after the first run used to stop the next one.
+  - Only the files in the photo folder decide which entries it holds.
+  - Unchanged photos keep their stored hash, and `--force` hashes them again.
+  - The file is written only when an entry changed.
+- Made a dry run write nothing to the photo folder.
+- Recorded EXIF time, time source and camera in the source manifest.
+  - Entries from older versions gain them on the next run.
+- Left a blank camera tag out of both manifests, where it stopped the run.
+- Stopped the run when two different photos would get the same filename.
+- Added a test that guards the EXIF fields of the copy manifest.
+- Described the source manifest in `doc/modules/manifest.md`.
+  - Corrected the docs that said normpic records GPS.
+
 ### chr/per-pr-review
 
 - Isolated the test suite from `NORMPIC_*` variables in the shell.

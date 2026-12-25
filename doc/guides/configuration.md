@@ -99,7 +99,7 @@ This allows flexible deployment scenarios while maintaining predictable override
 ```
 
 ### `force_reprocess` (boolean)
-- Whether to reprocess all photos ignoring existing results
+- Whether to hash every photo again, ignoring stored hashes
 - Can be overridden with `--force` CLI flag
 - Default: `false`
 
