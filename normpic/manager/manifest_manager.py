@@ -13,6 +13,7 @@ from normpic.util.hash import content_id
 from ..model.manifest import Manifest
 from ..model.pic import Pic
 from ..serializer.manifest import ManifestSerializer
+from ..util.exif import extract_camera_info, extract_exif_data, manifest_exif_values
 from ..util.manifest_validate import impl_validate
 
 
@@ -328,6 +329,9 @@ def build_source_manifest(
                 mtime=mtime_str,
                 relative_path=f.name,
             )
+        # Older versions wrote no timestamp_source, so this fills those in too.
+        if pic.timestamp_source is None:
+            pic = _with_exif(pic, f)
         pics.append(pic)
     return Manifest(
         version="0.1.0",
@@ -335,6 +339,27 @@ def build_source_manifest(
         generated_at=datetime.now(tz=timezone.utc),
         pic=pics,
         collection_root=".",
+    )
+
+
+def _with_exif(pic: Pic, photo_path: Path) -> Pic:
+    """Return a source manifest entry with the EXIF values of its photo.
+
+    An entry whose photo's EXIF cannot be read is returned as it is.
+    """
+    try:
+        timestamp, camera = manifest_exif_values(
+            extract_exif_data(photo_path), extract_camera_info(photo_path)
+        )
+    except Exception:
+        # piexif raises many error types on damaged files; the photo is still
+        # in the folder, so it keeps its entry.
+        return pic
+    return replace(
+        pic,
+        timestamp=timestamp,
+        timestamp_source="exif" if timestamp else None,
+        camera=camera,
     )
 
 

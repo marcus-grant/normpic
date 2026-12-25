@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from datetime import datetime
-from typing import Union
+from typing import Optional, Tuple, Union
 import piexif
 
 from ..model.exif import CameraInfo, ExifData
@@ -108,3 +108,20 @@ def extract_camera_info(photo_path: Union[Path, str]) -> CameraInfo:
         pass
     
     return camera_info
+
+
+def manifest_exif_values(
+    exif_data: ExifData, camera_info: Optional[CameraInfo]
+) -> Tuple[Optional[datetime], Optional[str]]:
+    """Return the timestamp and camera that a manifest records for a photo.
+
+    Args:
+        exif_data: EXIF data of the photo
+        camera_info: Camera of the photo, if known
+
+    Returns:
+        (timestamp, camera), with None for a value the photo does not have;
+        a blank camera tag counts as no camera
+    """
+    camera = camera_info.model if camera_info else None
+    return exif_data.timestamp, camera or None

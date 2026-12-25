@@ -1,6 +1,7 @@
 """Integration tests for manifest loading and validation workflow."""
 
 import json
+import struct
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -15,6 +16,7 @@ from normpic.manager.manifest_manager import (
     load_existing_manifest,
     load_source_manifest,
 )
+from normpic.util.exif import extract_exif_data
 from normpic.util.hash import content_id
 
 
@@ -277,16 +279,28 @@ class TestCopyManifestFields:
         assert [r.get("camera") for r in records] == ["EOS R5"] * 3
 
 
-def _save_photo(path: Path, second: int, color: str = "red") -> str:
-    """Write a photo taken at the given second and return its content id."""
-    exif = {
-        "0th": {piexif.ImageIFD.Model: b"EOS R5"},
-        "Exif": {
-            piexif.ExifIFD.DateTimeOriginal: f"2024:01:01 10:00:{second:02}".encode()
-        },
+def _save_photo(
+    path: Path, second: int | None, color: str = "red", model: str = "EOS R5"
+) -> str:
+    """Write a photo and return its content id.
+
+    A photo with no second has no EXIF time.
+    """
+    exif: dict[str, dict[int, bytes]] = {
+        "0th": {piexif.ImageIFD.Model: model.encode()},
+        "Exif": {},
     }
+    if second is not None:
+        taken = f"2024:01:01 10:00:{second:02}"
+        exif["Exif"][piexif.ExifIFD.DateTimeOriginal] = taken.encode()
     Image.new("RGB", (32, 32), color).save(path, "JPEG", exif=piexif.dump(exif))
     return content_id(path.read_bytes())
+
+
+def _records(folder: Path) -> dict[str, dict]:
+    """Return {hash: record} from the manifest in a folder."""
+    records = json.loads((folder / "manifest.json").read_text())["pic"]
+    return {r["hash"]: r for r in records}
 
 
 def _hashes(folder: Path) -> dict[str, str]:
@@ -428,3 +442,93 @@ class TestSourceManifestUpdate:
         assert {pic.hash for pic in result.pic} == {edited, kept}
         assert manifest_path.read_bytes() == bytes_before
         assert sorted(p.name for p in source_dir.iterdir()) == names_before
+
+    def test_exif_matches_copy_manifest(self, folders):
+        """Both manifests hold the same EXIF values for a photo."""
+        source_dir, dest_dir = folders
+        fields = ("timestamp", "timestamp_source", "camera")
+
+        source, copy = _records(source_dir), _records(dest_dir)
+
+        assert source.keys() == copy.keys()
+        for photo_hash, record in source.items():
+            assert [record.get(f) for f in fields] == [
+                copy[photo_hash][f] for f in fields
+            ]
+
+    def test_photo_without_time(self, folders):
+        """A photo without an EXIF time has a camera but no time fields."""
+        source_dir, dest_dir = folders
+        undated = _save_photo(source_dir / "c.jpg", None)
+
+        organize_photos(source_dir, dest_dir, "test")
+
+        record = _records(source_dir)[undated]
+        assert record["camera"] == "EOS R5"
+        assert "timestamp" not in record
+        assert "timestamp_source" not in record
+
+    def test_photo_without_exif(self, folders):
+        """A photo without EXIF has only the required fields."""
+        source_dir, dest_dir = folders
+        plain = source_dir / "c.png"
+        Image.new("RGB", (32, 32)).save(plain)
+
+        organize_photos(source_dir, dest_dir, "test")
+
+        record = _records(source_dir)[content_id(plain.read_bytes())]
+        assert record.keys() == {"hash", "relative_path", "size_bytes", "mtime"}
+
+    def test_blank_camera_is_left_out(self, folders):
+        """A blank camera tag gives no camera field in either manifest."""
+        source_dir, dest_dir = folders
+        blank = _save_photo(source_dir / "c.jpg", 3, model="  ")
+
+        organize_photos(source_dir, dest_dir, "test")
+
+        assert "camera" not in _records(source_dir)[blank]
+        assert "camera" not in _records(dest_dir)[blank]
+
+    def test_older_source_manifest_is_filled_in(self, folders):
+        """Entries without EXIF fields gain them, and nothing is hashed."""
+        source_dir, dest_dir = folders
+        manifest_path = source_dir / "manifest.json"
+        older = json.loads(manifest_path.read_text())
+        for record in older["pic"]:
+            for field in ("timestamp", "timestamp_source", "camera"):
+                record.pop(field, None)
+        manifest_path.write_text(json.dumps(older))
+
+        with patch.object(
+            manifest_manager, "content_id", wraps=content_id
+        ) as mock_hash:
+            organize_photos(source_dir, dest_dir, "test")
+
+        assert mock_hash.call_count == 0
+        for record in _records(source_dir).values():
+            assert record["timestamp"].startswith("2024-01-01T10:00:0")
+            assert record["timestamp_source"] == "exif"
+            assert record["camera"] == "EOS R5"
+
+    def test_exif_is_not_read_again(self, folders):
+        """Unchanged photos with a time source are not opened for EXIF."""
+        source_dir, dest_dir = folders
+
+        with patch("piexif.load", wraps=piexif.load) as mock_load:
+            organize_photos(source_dir, dest_dir, "test")
+
+        assert mock_load.call_count == 0
+
+    def test_unreadable_exif_keeps_the_entry(self, folders):
+        """A photo whose EXIF cannot be read has an entry without EXIF."""
+        source_dir, _ = folders
+        broken = source_dir / "c.jpg"
+        broken.write_bytes((source_dir / "a.jpg").read_bytes()[:60])
+        with pytest.raises(struct.error):
+            extract_exif_data(broken)
+
+        manifest_manager.update_source_manifest(source_dir, "test")
+
+        records = _records(source_dir)
+        assert "camera" not in records.pop(content_id(broken.read_bytes()))
+        assert [r.get("camera") for r in records.values()] == ["EOS R5"] * 2

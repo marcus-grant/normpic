@@ -6,7 +6,7 @@ from typing import Dict, List, Optional, Tuple
 
 from ..model.manifest import Manifest
 from ..model.pic import Pic
-from ..util.exif import extract_exif_data, extract_camera_info
+from ..util.exif import extract_exif_data, extract_camera_info, manifest_exif_values
 from ..template.filename import generate_filename
 from ..serializer.manifest import ManifestSerializer
 from .manifest_manager import (
@@ -349,7 +349,8 @@ def _create_ordered_pics(
             # else: dest_filename already set for single photos
 
             # Calculate file metadata
-            timestamp_source = "exif" if exif_data.timestamp else "filename"
+            taken, camera = manifest_exif_values(exif_data, camera_info)
+            timestamp_source = "exif" if taken else "filename"
             stat = photo_path.stat()
             file_size = stat.st_size
             if source_hashes is None:
@@ -366,9 +367,9 @@ def _create_ordered_pics(
                 hash=file_hash,
                 size_bytes=file_size,
                 mtime=file_mtime,
-                timestamp=exif_data.timestamp,
+                timestamp=taken,
                 timestamp_source=timestamp_source,
-                camera=camera_info.model if camera_info else None,
+                camera=camera,
                 gps={"lat": exif_data.gps_latitude, "lon": exif_data.gps_longitude}
                 if exif_data.gps_latitude and exif_data.gps_longitude
                 else None,
