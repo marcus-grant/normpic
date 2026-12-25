@@ -213,3 +213,6 @@ config.local.web.json
 
 # Local testing output
 out/
+
+# Claude Code local settings and worktrees
+.claude/
