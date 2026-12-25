@@ -33,6 +33,9 @@ Three roles participate, whoever fills them:
   quality assurance before the change is submitted.
 - Maintainer: approves and performs the merge.
 
+[QA.md](QA.md) describes the two review workflows, per-commit and per-PR,
+and what each role does in them.
+
 Plan-first is the rule.
 No implementation begins before the plan is reviewed and signed off.
 The plan is also the baseline that review grades against, so the
@@ -115,19 +118,47 @@ For the Python code today, in this order:
 
 1. `uv run ruff check`
 2. `uv run pyright`
-3. `uv run pytest` (the full suite, not a single file)
+3. `uv run python script/check_schema.py`
+4. `uv run pytest` (the full suite, not a single file)
 
-All three are enforced now; the tree is green under each.
+All four are enforced now; the tree is green under each.
 When code in another language lands, that code's own checks join the
 gate and must also pass.
 
-`just check` runs these three in this order.
+`just check` runs these four in this order.
 The list above is the definition; the recipe follows it, so a change
 here requires the same change in the Justfile.
 
 Use `uv run`, not a bare interpreter, or `just` which wraps it.
 Run a focused file with `uv run pytest test/unit/test_name.py -v`
 during development, but always run the full suite before committing.
+
+### Git hooks and CI
+
+`just setup` activates the git hooks in `hook/`.
+Run it once in each clone; it is safe to run again.
+Git worktrees of that clone share the setting.
+The test suite fails in a clone where the hooks are not active.
+
+- `pre-commit` guards the commit itself:
+  - It refuses a commit while `main` is checked out.
+  - Otherwise it runs `just check` and refuses the commit if that fails.
+- `commit-msg` checks the message format:
+  - It ignores lines that start with "#".
+  - Never start a line of a message with "#".
+  - It does not check that a message is ASCII only.
+  - It does not check that the prefix is on the list below.
+  - Review checks those last two.
+
+CI runs on GitHub Actions on every push to any branch except `main`.
+It runs `just check`, then `hook/commit-msg` on every commit the branch
+adds to `main`, through `script/check_message.py`.
+Merge commits are skipped.
+To run the message check locally:
+
+```bash
+python3 script/check_message.py origin/main
+```
 
 ### Commit sizing
 
@@ -176,170 +207,9 @@ which loses meaning when the sequence shifts.
 
 ## Quality assurance
 
-Quality assurance is a gated, progressive hunt run before a change is
-submitted.
-It is a shared standard: the reviewer performs it, and the author
-writes summaries and tests knowing how the work will be probed.
-
-Its premise is that the green suite already proves mechanical
-correctness, so review never re-derives that the code works.
-Review spends its effort only on what tests cannot catch: a misread
-spec, a missing but required thing, a false claim, and a latent trap.
-It grades commits against the approved plan, starting from the author's
-summary before reading the repository.
-
-### The author's summary
-
-After each commit the author reports: the subject, one sentence of what
-changed, pass or fail, and a `git diff --stat`.
-The stat is required, because scope drift is invisible in prose.
-A one-line change that touched four hundred lines shows up only as a
-number.
-
-### The ladder
-
-The checks run cheapest first.
-Each rung runs only when its failure is possible for this change, which
-is read for free from the plan and the summary.
-
-- Summary against plan: does it describe doing what was approved?
-  Watch for overclaims ("complete", "all", a specific count) and for
-  scope beyond the plan.
-- Scope, from the stat: only the expected files, and a size
-  proportionate to the plan?
-  A disproportionate diff is stopped and flagged before any content is
-  read.
-- Signatures, by targeted diff or grep rather than reading whole files:
-  is the substantive change the one that was specified?
-- Claims against ground truth, run only when the summary makes a
-  falsifiable claim such as a count or an "all" or a "complete":
-  verify it against the repository, not the prose.
-- Completeness, run only when the change contributes to a defined set
-  whose tests discover their members dynamically: a missing required
-  member raises no failure, so check the set against its inventory.
-- Trap reasoning, run only when the change touches correctness-bearing
-  logic: the failure classes a passing suite does not exercise, such as
-  vacuous conditions, boundary inputs, one defect producing many
-  errors, and misattributed errors.
-
-### The probe kit
-
-A few load-bearing reads, around fifteen lines total, confirm that
-tests assert what was intended.
-Derive the targets from the plan, which names the new symbol, the
-removed token, and the assertions it promised:
-
-- Grep `assert` in the changed test files to read the assertions
-  themselves, not just the test names.
-  This catches an assertion that a good name hides but that verifies
-  little.
-- Grep the source for the removed or old token to confirm the migration
-  is complete and any trap pattern is gone.
-  Empty output is the proof.
-- Grep test/ for the newly introduced symbol to confirm a test
-  exercises it, rather than it being defined and never called.
-
-Use `grep -I --include='*.py'` so compiled bytecode and other binaries
-do not muddy the results.
-
-These greps confirm the tests assert the right thing for the cases they
-name.
-Extending that confidence past the cases the author chose requires
-independent ground truth, such as vectors computed by a separate tool,
-not the implementation under test.
-
-### Deleting a rung
-
-The strongest check is one that no longer needs a reviewer.
-When a failure mode recurs, push it into a suite assertion so it goes
-red on its own instead of costing a review pass.
-For example, asserting that a fixture count equals its inventory count
-means a skipped member can never again pass silently.
-
-### The reviewer's own analysis is not exempt
-
-The same standard the reviewer applies to the author's claims
-applies to the reviewer's own reasoning.
-A hazard the reviewer infers (a determinism risk, a missing
-dependency, a contract collision) is a claim, not a finding, until
-it is checked against the code or the contract document.
-Do not escalate an inferred hazard to the maintainer as a decision
-before reading the source that would confirm or dismiss it.
-If the spec or the code already answers a question, read it; do not
-ask the maintainer.
-The maintainer's time is spent only on genuine direction calls, not
-on questions the repository already answers.
-
-When the reviewer is wrong, the correction is stated plainly once
-("that was wrong; it is X") and the analysis moves on.
-A corrected position is not restated as though it were the original
-position, and the same fact is not re-explained in varying forms;
-both make a session impossible to track.
-
-### Sign-off
-
-A change is signed off when its commits match the plan, its scope is
-contained, every claim checks against ground truth, and the applicable
-trap and completeness rungs found nothing.
-Open items go back as specific, surgical requests, not as a direction
-to start over.
-
-## Coordinating work across roles
-
-The reviewer role is often a coordinator: a conduit between an author
-(who may be a separate person or model instance) and the review
-standard in this document.
-The author writes plans and implements; the coordinator grades against
-the plan, runs QA, and relays sign-offs and surgical change requests;
-the maintainer merges.
-
-### Relay mechanics
-
-- The author reports plans and per-commit summaries; the coordinator
-  reviews against the repository, never against the prose alone.
-- Shell output moves by clipboard relay: the maintainer runs commands
-  and pastes results back, so coordinator requests should be targeted
-  (specific greps and line ranges), not "send me the whole file".
-- When a commit is ready, the coordinator provides the shell commands
-  and the commit message as separate blocks, so the message can be
-  pasted without being embedded in a command.
-- The coordinator writes commit messages; the author does not.
-- Every proposed code or text change is delivered in a fenced block
-  with its destination stated adjacent to the fence: the file path in
-  backticks, and enough surrounding context to place it (the section
-  name, or the exact lines it replaces).
-  A fence with no stated destination is incomplete.
-
-### Per-commit sign-off on fragile changes
-
-Most PRs are signed off as a unit.
-A dependency-ordered PR whose commits are preconditions for one
-another (a schema cutover, a field removal that spans model,
-serializer, and tests) is signed off per commit: plan the one commit,
-sign off, implement, summarize, sign off, commit, then the next.
-This prevents an out-of-order change that breaks an intermediate tree.
-Where such an ordering exists, encode it in the TODO section for that
-PR, with the reason each step precedes the next.
-
-### The manual acceptance run
-
-The green suite proves mechanical correctness on fixtures; it does not
-prove the program behaves on real data.
-For changes that touch the end-to-end path, the coordinator runs the
-actual program on a real collection before the final sign-off, and
-checks what fixtures cannot: no dangling symlinks, output validates
-against the canonical schema, no removed fields present, files open
-through the produced links.
-This pattern has caught producer-side drift that every fixture test
-passed.
-
-### Communication norms
-
-- Terse and direct; one topic at a time.
-- A single concrete recommendation, not a menu of options.
-- State a correction once and move on; do not restate a settled call.
-- Recalibrate immediately when the maintainer flags drift, without
-  re-litigating.
+[QA.md](QA.md) says how a change is verified before it is submitted.
+It holds the review standard, the manual acceptance run, the
+communication norms and the two review workflows.
 
 ## Style and formatting
 

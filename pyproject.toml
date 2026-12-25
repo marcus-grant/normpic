@@ -36,7 +36,7 @@ normpic = ["schema/*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = "."
-norecursedirs = ["deleteme-normpic-modules", ".venv"] # Old deleteme, keep till gone
+norecursedirs = ["deleteme-normpic-modules", ".*"] # Old deleteme, keep till gone
 
 [tool.pyright]
 venvPath = "."

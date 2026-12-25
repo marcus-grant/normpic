@@ -44,6 +44,7 @@ This documentation follows a hierarchical linking structure:
   Rust rewrite, remote adapters, long-term direction).
 - [CONTRIBUTE.md](CONTRIBUTE.md): contribution guidelines (MUST READ
   for developers).
+- [QA.md](QA.md): how a change is verified, and the review workflows.
 - [CHANGELOG.md](CHANGELOG.md): development log; links to archived
   changelogs for earlier releases.
 

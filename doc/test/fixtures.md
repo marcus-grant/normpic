@@ -111,6 +111,33 @@ def test_timezone_from_gps(sample_gps_locations):
     assert timezone in ["-0400", "-0500"]  # EDT/EST
 ```
 
+### `repo`
+
+Provides the path of a temporary git repository.
+It is on `main` with one commit and has no hooks.
+
+**Usage:**
+```python
+from test.helpers.git import git
+
+def test_new_branch(repo):
+    """Test that a new branch can be checked out."""
+    git(repo, "switch", "-c", "ft/example")
+    assert git(repo, "branch", "--show-current") == "ft/example"
+```
+
+### `clear_normpic_env`
+
+Runs automatically and removes normpic's variables before every test.
+A test that needs one sets it itself with `monkeypatch`.
+
+**Usage:**
+```python
+def test_source_from_env(monkeypatch, tmp_path):
+    """Test a run that takes its source folder from the environment."""
+    monkeypatch.setenv("NORMPIC_SOURCE_DIR", str(tmp_path))
+```
+
 ## Fixture Benefits
 
 ### Ephemeral Files
