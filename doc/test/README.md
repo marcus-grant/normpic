@@ -24,13 +24,15 @@ NormPic follows a strict TDD (Test-Driven Development) approach as outlined in [
 ## File Organization
 
 ```
+conftest.py               # pytest configuration, in the repository root
 test/
-├── fixtures.py           # Shared fixtures for all tests
-├── integration/          # End-to-end workflow tests
-│   └── test_*.py
-├── unit/                # Component-specific tests  
-│   └── test_*.py
-└── conftest.py          # pytest configuration
+|-- fixtures.py           # Shared fixtures for all tests
+|-- helpers/              # Helper functions shared by tests
+|   `-- *.py
+|-- integration/          # End-to-end workflow tests
+|   `-- test_*.py
+`-- unit/                 # Component-specific tests
+    `-- test_*.py
 ```
 
 ## Documentation
