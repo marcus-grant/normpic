@@ -10,9 +10,40 @@ for the schema artifact, see [schema.md](schema.md).
 **Note**: Integration patterns will evolve as more tools integrate with NormPic.
 This document will need updates.
 
+## Source Manifest
+
+normpic keeps two manifests, and both are named `manifest.json`:
+
+- The source manifest is in the photo folder.
+  - Its `relative_path` values are the original filenames.
+- The copy manifest is in the output folder.
+  - Its `relative_path` values are the filenames normpic made.
+  - Consumers read this one.
+
+`update_source_manifest()` in `normpic/manager/manifest_manager.py` brings
+the source manifest up to date on every run, before anything else reads it:
+
+- It holds exactly the supported photos in the photo folder.
+  - Only the files in that folder decide this.
+  - Whether a photo is published plays no part.
+- A photo whose name, size and mtime match its entry keeps its stored hash.
+- A new or changed photo is hashed.
+- The entry of a photo whose file is gone is dropped.
+- `--force` hashes every photo again.
+- The file is written only when an entry changed.
+- A dry run writes nothing to the photo folder.
+
+Entries carry `timestamp`, `timestamp_source` and `camera` from EXIF.
+A field without a value is left out.
+So a photo without an EXIF time has neither `timestamp` nor
+`timestamp_source` in the source manifest.
+Entries from older versions gain these fields on the next run.
+
+normpic does not read GPS today, so neither manifest has `gps`.
+
 ## Manifest Operations
 
-Regular manifest creation (implemented in `normpic/manager/photo_manager.py`):
+Copy manifest creation (implemented in `normpic/manager/photo_manager.py`):
 
 ```python
 manifest = Manifest(
@@ -44,6 +75,7 @@ manifest_file = dest_dir / manifest_filename
 **Dry-run characteristics:**
 
 - No symlinks created  
+- Nothing written to the photo folder
 - Manifest shows what would be organized
 - Useful for preview/validation before actual processing
 
@@ -118,21 +150,17 @@ except OSError as e:
 
 This prevents manifest corruption from interrupted writes or system crashes.
 
-## Change Detection (Priority 2 - Future)
+## Change Detection
 
-Planned functionality for incremental updates:
+Every run compares the photo folder with the source manifest first.
+See [Source Manifest](#source-manifest).
+A photo keeps its record in the copy manifest when all of these hold:
 
-```python
-# Detect changes requiring reprocessing  
-def detect_changes(manifest: Manifest, source_dir: Path) -> List[Change]:
-    """Compare current state with manifest to find changes."""
-    # Will check:
-    # - File hash changes (photo modified)
-    # - Timestamp changes (EXIF data updated) 
-    # - Config changes (collection name, description)
-    # - Missing destination files (broken symlinks)
-    pass
-```
+- the record has the same hash and mtime as the photo;
+- its file in the output folder exists.
+
+Every other photo is processed again.
+A changed collection name does not rename photos already published.
 
 ## Integration with Other Tools
 
@@ -155,8 +183,7 @@ Galleria consumes NormPic manifests to generate static photo galleries:
       "mtime": "2025-11-07T10:30:45Z",
       "timestamp": "2025-11-07T10:30:45Z",
       "timestamp_source": "exif",
-      "camera": "Canon EOS R5",
-      "gps": {"lat": 40.7128, "lon": -74.0060}
+      "camera": "Canon EOS R5"
     }
   ]
 }
@@ -166,7 +193,7 @@ Galleria consumes NormPic manifests to generate static photo galleries:
 
 1. NormPic organizes photos and creates manifest
 2. Galleria reads manifest to understand photo metadata
-3. Galleria generates HTML gallery with timeline, camera info, GPS data
+3. Galleria generates HTML gallery with timeline and camera info
 
 ### Future Integrations
 
@@ -187,19 +214,22 @@ Galleria consumes NormPic manifests to generate static photo galleries:
 - Photo statistics and analytics
 - Timeline visualization
 - Camera usage analysis
-- GPS track generation
 
 ## Manifest File Management
 
 ### File Locations
 
 ```
+source_directory/
+|-- manifest.json              # Source manifest
+`-- IMG_001.jpg                # Original photos
+
 dest_directory/
-├── manifest.json              # Regular processing result
-├── manifest.dryrun.json       # Dry-run preview (temporary)
-└── organized-photos/           # Symlinked photos
-    ├── collection-25-11-07T103045-r5a.jpg
-    └── collection-25-11-07T103047-r5a-1.jpg
+|-- manifest.json              # Copy manifest
+|-- manifest.dryrun.json       # Dry-run preview (temporary)
+`-- organized-photos/           # Symlinked photos
+    |-- collection-25-11-07T103045-r5a.jpg
+    `-- collection-25-11-07T103047-r5a-1.jpg
 ```
 
 ### Cleanup Operations (Future)
@@ -278,6 +308,5 @@ except OSError as e:
 
 **Coming Next (Priority 2):**
 
-- Change detection for incremental updates
 - Dry-run manifest cleanup
 - Manifest version migration system

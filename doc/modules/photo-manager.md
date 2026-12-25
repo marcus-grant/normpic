@@ -6,17 +6,22 @@ The `normpic/manager/photo_manager.py` module provides complete photo collection
 
 ## Main Function
 
-### `organize_photos(source_dir, dest_dir, collection_name, collection_description=None)`
+### `organize_photos(source_dir, dest_dir, collection_name, collection_description=None, dry_run=False, force=False)`
 
 **Purpose**: End-to-end photo organization workflow
 
 **Process**:
-1. Discovers photos in source directory (jpg, jpeg, png, heic, webp)
-2. Extracts EXIF and camera metadata via `normpic/util/exif.py`
-3. Orders photos with burst preservation via `_order_photos_with_burst_preservation()`
-4. Generates standardized filenames via `normpic/template/filename.py`
-5. Creates symlinks in destination directory
-6. Generates and saves JSON manifest via `normpic/serializer/manifest.py`
+1. Updates the source manifest via `update_source_manifest()`
+2. Discovers photos in source directory (jpg, jpeg, png, heic, webp)
+3. Extracts EXIF and camera metadata via `normpic/util/exif.py`
+4. Orders photos with burst preservation via `_order_photos_with_burst_preservation()`
+5. Generates standardized filenames via `normpic/template/filename.py`
+6. Stops if two different photos would get the same filename
+7. Creates symlinks in destination directory
+8. Generates and saves the copy manifest via `normpic/serializer/manifest.py`
+
+A dry run creates no symlinks and writes nothing to the source directory.
+[Manifest Operations](manifest.md) describes both manifests.
 
 **Returns**: `Manifest` object with organized photo information
 

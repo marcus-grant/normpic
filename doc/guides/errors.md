@@ -59,6 +59,16 @@ See the anticipated-additions list in
 - Check file and directory permissions.
 - Ensure NormPic can read the source directory.
 - Ensure NormPic can write the destination directory.
+- Ensure NormPic can write the source directory.
+  It keeps the source manifest there.
+  A dry run writes nothing to it.
+
+### "would get the same filename"
+
+- Two different photos have the same time and the same camera code.
+  This can happen when a photo is added after its neighbor was published.
+- The message names the filename and both original files.
+- The run stops before it creates links or writes the copy manifest.
 
 ### "Corrupted file" warnings
 
