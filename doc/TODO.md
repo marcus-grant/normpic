@@ -44,65 +44,6 @@ Domain rules specific to normpic, not covered there:
 
 ## Tasks
 
-### Fix the source manifest: side effects and missing fields
-
-Two defects that compound.
-`--dry-run` writes `manifest.json` into the source directory, because
-the source manifest write in `normpic/manager/photo_manager.py` happens
-before the dry-run branch is taken.
-A dry run creates no symlinks but is not side-effect free.
-Separately, `build_source_manifest` in
-`normpic/manager/manifest_manager.py` constructs each `Pic` with only
-the four required fields.
-It never calls `extract_exif_data`, so `timestamp`, `timestamp_source`,
-`camera` and `gps` are absent from every source manifest record even
-when the file carries EXIF.
-The copy path already populates all four.
-
-Together these produced a false producer-bug report.
-A stray source manifest in a collection directory is indistinguishable
-from a copy manifest until its contents are read closely, and lacking
-the optional fields it reads as a producer that discards EXIF.
-The tell was `relative_path` holding a raw camera filename rather than
-a generated name.
-Verified against the wedding collection: copy manifests carry the
-fields on 645 of 645 records, all `timestamp_source: exif`; the source
-manifest carries none.
-
-This is first in the list because it is the only item with a
-demonstrated downstream cost.
-
-- [ ] Branch `fix/source-manifest` from main.
-- [ ] Add a suite assertion that a copy manifest built from
-      EXIF-bearing photos carries `timestamp`, `timestamp_source` and
-      `camera` on every record.
-      This passes on the current tree; it is a regression guard, not a
-      red test.
-      It exists because this gap was found by inspecting a manifest by
-      hand rather than by a failing test.
-- [ ] Failing test: a dry run against a source directory with no
-      manifest leaves no `manifest.json` behind.
-- [ ] Move the source manifest write inside the non-dry-run path, or
-      guard it.
-- [ ] Failing test: a dry run against a source directory with an
-      existing manifest leaves it unmodified.
-- [ ] Failing test: a source manifest built from an EXIF-bearing photo
-      carries `timestamp`, `timestamp_source` and `camera`.
-- [ ] Extract EXIF in `build_source_manifest` and pass the fields
-      through, matching the copy path.
-- [ ] Failing test: a photo without EXIF omits the fields rather than
-      emitting nulls, per prefer-absence-over-null.
-- [ ] Failing test: `gps` is populated when a photo carries both
-      coordinates and omitted when it carries neither.
-      Unverified on either path; the wedding collection has no GPS
-      EXIF, so this is currently untested rather than known-correct.
-- [ ] Document in `doc/architecture/manifest-contract.md` how a source
-      manifest is distinguished from a copy manifest.
-      A consumer needs a reliable check, not close reading of
-      `relative_path`.
-- [ ] Remove the dry-run caveat note from `doc/guides/cli.md`.
-- [ ] Delete the ROADMAP entry.
-
 ### Guest gallery: identity, ignore list and renditions
 
 Scope for a gallery of photos collected from many guests and cameras.
@@ -136,6 +77,11 @@ Settled:
 - Photos with no usable time sort last.
   - Today `normpic/template/filename.py` names them from the current time.
   - So two runs give the same photo two different names.
+- An ignored photo is never treated as removed.
+  - It stays in the photo folder and in the source manifest.
+  - Only its published output goes.
+  - A removed photo is one whose file is gone from the photo folder.
+  - Taking its code off the ignore list restores it under the same name.
 
 POTENTIALLY PROBLEMATIC decision, to be documented in these terms:
 
@@ -150,6 +96,11 @@ Open:
   - the collection's folder, or
   - the `original` folder inside it, as today.
 - How byte-identical originals are handled, since they share one code.
+- How a reader tells the source manifest from the copy manifest.
+- Whether normpic should read GPS from photos.
+  - It never has, and no consumer uses it.
+- Whether published originals keep the GPS location in their EXIF data.
+  - They are published unchanged, so today they do.
 
 Deferred: perceptual hashing, tags, comments and per-camera clock offsets.
 
@@ -163,6 +114,16 @@ The command ignores it and reads only `--config` or `./config.json`.
 - [ ] Failing test: `NORMPIC_CONFIG_PATH` alone selects the config file.
 - [ ] Test: `--config` beats `NORMPIC_CONFIG_PATH`.
 - [ ] Make the command read the variable.
+
+### Handle truncated JPEG files
+
+A truncated JPEG can stop the run with an `AttributeError`.
+One bad file should be reported and skipped, as other corrupt files are.
+
+- [ ] Branch `fix/truncated-jpeg` from main.
+- [ ] Failing test: a truncated JPEG among good photos is reported.
+- [ ] Failing test: the good photos are still processed.
+- [ ] Handle the error where EXIF is read.
 
 ### Clean up the manager modules
 
@@ -297,3 +258,4 @@ Workaround: delete those two link trees and rerun. They hold only
 normpic's links and manifests, so nothing is lost.
 
 - [ ] Replace stale links rather than failing on them.
+- [ ] Remove the link of a photo whose file is gone from the photo folder.
