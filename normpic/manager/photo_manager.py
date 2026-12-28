@@ -1,5 +1,6 @@
 """Photo collection management and organization."""
 
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -16,6 +17,7 @@ from .manifest_manager import (
 )
 from ..template.filename import BASE32_ALPHABET, get_camera_code, format_timestamp
 from ..util.error_handling import ErrorHandler
+from ..util.filesystem import replace_symlink
 from ..util.hash import content_id
 
 
@@ -48,10 +50,9 @@ def organize_photos(
         source_dir, collection_name, force, dry_run
     )
 
-    # Load existing manifest for incremental processing
-    manifest_filename = "manifest.dryrun.json" if dry_run else "manifest.json"
-    manifest_path = dest_dir / manifest_filename
-    manifest_manager = ManifestManager(manifest_path)
+    # Load existing manifest for incremental processing.
+    # A dry run reads it too, so that it shows the filenames a normal run keeps.
+    manifest_manager = ManifestManager(dest_dir / "manifest.json")
     existing_manifest = manifest_manager.load_manifest()
 
     # Hash-keyed index from dest manifest for reconciliation (content identity).
@@ -135,15 +136,17 @@ def organize_photos(
     all_pics = unchanged_pics + newly_processed_pics
     _refuse_shared_filenames(all_pics, source_manifest)
 
-    # Create the missing symlink of any photo in the manifest (unless dry-run)
+    # Check every link before changing any; a dry run stops here in the same way
+    pairs = resolve_symlink_pairs_by_hash(
+        source_manifest, source_dir, all_pics, dest_dir
+    )
+    _refuse_taken_filenames(pairs)
+
+    # Create missing links and replace those that point somewhere else
     if not dry_run:
-        pairs = resolve_symlink_pairs_by_hash(
-            source_manifest, source_dir, all_pics, dest_dir
-        )
         for source_resolved, dest_path in pairs:
-            dest_path.parent.mkdir(parents=True, exist_ok=True)
-            if not dest_path.exists():
-                dest_path.symlink_to(source_resolved)
+            if not _links_to(dest_path, source_resolved):
+                replace_symlink(source_resolved, dest_path)
 
     # Create and save manifest
     manifest = Manifest(
@@ -278,6 +281,22 @@ def _refuse_shared_filenames(pics: List[Pic], source_manifest: Manifest) -> None
                 f"{source_index[pic.hash].relative_path} "
                 f"would get the same filename: {pic.relative_path}"
             )
+
+
+def _refuse_taken_filenames(pairs: List[Tuple[Path, Path]]) -> None:
+    """Raise RuntimeError if anything but a symlink has a photo's filename."""
+    for _, dest_path in pairs:
+        if dest_path.exists() and not dest_path.is_symlink():
+            raise RuntimeError(f"a file or folder is in the way: {dest_path}")
+
+
+def _links_to(link: Path, source: Path) -> bool:
+    """Return whether link is a symlink that leads to the resolved source.
+
+    os.path.realpath accepts a link that points at itself; on Python 3.12
+    Path.resolve raises RuntimeError for one.
+    """
+    return link.is_symlink() and os.path.realpath(link) == str(source)
 
 
 def _create_ordered_pics(

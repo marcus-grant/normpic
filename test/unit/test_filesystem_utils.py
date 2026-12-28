@@ -9,6 +9,7 @@ from normpic.util.hash import PREFIX
 from test.helpers.conformance import assert_valid_content_id
 from normpic.util.filesystem import (
     create_symlink,
+    replace_symlink,
     validate_symlink_integrity,
     detect_broken_symlinks,
     compute_file_hash,
@@ -123,6 +124,40 @@ class TestCreateSymlink:
             assert dest.is_symlink()
             assert len(progress_messages) == 1
             assert "Creating symlink: dest.jpg" in progress_messages[0]
+
+
+class TestReplaceSymlink:
+    """Test replacing a symlink."""
+
+    def test_replace_symlink_replaces_in_one_step(self, tmp_path):
+        """The old link stays until a complete new one takes its place."""
+        old, new = tmp_path / "old.jpg", tmp_path / "new.jpg"
+        old.write_bytes(b"old")
+        new.write_bytes(b"new")
+        link = tmp_path / "link.jpg"
+        link.symlink_to(old)
+        # A temporary link that a killed run left behind
+        (tmp_path / ".tmp_12345_link.jpg").symlink_to(tmp_path / "gone.jpg")
+        seen = []
+        real_replace = Path.replace
+
+        def spy(self, target):
+            seen.append((self.name, self.readlink(), Path(target).readlink()))
+            return real_replace(self, target)
+
+        with (
+            patch("os.getpid", return_value=12345),
+            patch.object(Path, "replace", spy),
+        ):
+            replace_symlink(new, link)
+
+        assert seen == [(".tmp_12345_link.jpg", new, old)]
+        assert link.readlink() == new
+        assert sorted(p.name for p in tmp_path.iterdir()) == [
+            "link.jpg",
+            "new.jpg",
+            "old.jpg",
+        ]
 
 
 class TestValidateSymlinkIntegrity:
