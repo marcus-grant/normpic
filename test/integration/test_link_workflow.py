@@ -3,10 +3,12 @@
 import json
 from pathlib import Path
 import shutil
+from unittest.mock import patch
 
 import pytest
 
 from normpic.manager.photo_manager import organize_photos
+from normpic.serializer.manifest import ManifestSerializer
 from normpic.util.hash import content_id
 
 A_LINK = "test-20240101T100001-r5a-0.jpg"
@@ -194,3 +196,93 @@ class TestDryRunNames:
 
         assert planned == _names(dest_dir)
         assert set(planned.values()) == {B_LINK, C_LINK}
+
+
+class TestLeftoverLinks:
+    """Photo links that the manifest does not name are removed."""
+
+    def test_link_of_deleted_photo_is_removed(self, folders):
+        """The link of a photo goes with its file."""
+        source_dir, dest_dir = folders
+        (source_dir / "c.jpg").unlink()
+
+        organize_photos(source_dir, dest_dir, "test")
+
+        assert set(_links(dest_dir)) == {A_LINK, B_LINK}
+        assert set(_names(dest_dir).values()) == {A_LINK, B_LINK}
+
+    @pytest.mark.parametrize("name", ["stray.jpg", "stray.JPG"])
+    def test_unnamed_link_is_removed_but_not_its_target(self, folders, name):
+        """A working link that no manifest ever named is removed."""
+        source_dir, dest_dir = folders
+        target = source_dir.with_name("elsewhere.jpg")
+        target.write_bytes(b"kept")
+        (dest_dir / name).symlink_to(target)
+
+        organize_photos(source_dir, dest_dir, "test")
+
+        assert set(_links(dest_dir)) == {A_LINK, B_LINK, C_LINK}
+        assert target.read_bytes() == b"kept"
+
+    def test_other_entries_are_never_removed(self, folders):
+        """Only photo links directly in the output folder can be removed."""
+        source_dir, dest_dir = folders
+        photo = source_dir / "a.jpg"
+        (dest_dir / "file.jpg").write_bytes(b"a regular file")
+        (dest_dir / "folder.jpg").mkdir()
+        (dest_dir / "folder.jpg" / "nested.jpg").symlink_to(photo)
+        (dest_dir / "notes.txt").symlink_to(photo)
+        (dest_dir / "no_extension").symlink_to(photo)
+        before = sorted(dest_dir.rglob("*"))
+
+        organize_photos(source_dir, dest_dir, "test")
+
+        assert sorted(dest_dir.rglob("*")) == before
+        assert (dest_dir / "file.jpg").read_bytes() == b"a regular file"
+
+    def test_failed_run_removes_nothing(self, folders):
+        """A run that cannot write the copy manifest keeps leftover links."""
+        source_dir, dest_dir = folders
+        (dest_dir / "stray.jpg").symlink_to(source_dir / "a.jpg")
+        links = _links(dest_dir)
+
+        with (
+            patch.object(ManifestSerializer, "serialize", side_effect=OSError("full")),
+            pytest.raises(OSError, match="full"),
+        ):
+            organize_photos(source_dir, dest_dir, "test")
+
+        assert _links(dest_dir) == links
+
+    def test_dry_run_removes_nothing(self, folders):
+        """A dry run keeps leftover links."""
+        source_dir, dest_dir = folders
+        (dest_dir / "stray.jpg").symlink_to(source_dir / "a.jpg")
+        (source_dir / "c.jpg").unlink()
+        links = _links(dest_dir)
+
+        organize_photos(source_dir, dest_dir, "test", dry_run=True)
+
+        assert _links(dest_dir) == links
+
+
+class TestSameFolder:
+    """The output folder may not be the photo folder."""
+
+    @pytest.mark.parametrize("dry_run", [False, True])
+    @pytest.mark.parametrize("use_alias", [False, True])
+    def test_same_folder_is_refused(self, tmp_path, save_photo, use_alias, dry_run):
+        """One folder given twice is refused, and nothing is written."""
+        source_dir = tmp_path / "source"
+        source_dir.mkdir()
+        photo = save_photo(tmp_path / "library.jpg", 1)
+        (source_dir / "a.jpg").symlink_to(photo)
+        dest_dir = source_dir
+        if use_alias:
+            dest_dir = tmp_path / "alias"
+            dest_dir.symlink_to(source_dir)
+
+        with pytest.raises(ValueError, match="same folder"):
+            organize_photos(source_dir, dest_dir, "test", dry_run=dry_run)
+
+        assert [p.name for p in source_dir.iterdir()] == ["a.jpg"]

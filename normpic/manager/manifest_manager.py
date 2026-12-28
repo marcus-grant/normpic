@@ -14,6 +14,7 @@ from ..model.manifest import Manifest
 from ..model.pic import Pic
 from ..serializer.manifest import ManifestSerializer
 from ..util.exif import extract_camera_info, extract_exif_data, manifest_exif_values
+from ..util.filesystem import PHOTO_EXTENSIONS
 from ..util.manifest_validate import impl_validate
 
 
@@ -301,7 +302,6 @@ def build_source_manifest(
     Returns:
         Manifest covering all supported photos found in source_dir
     """
-    photo_extensions = {".jpg", ".jpeg", ".png", ".heic", ".webp"}
     stored: Dict[str, Pic] = {}
     # Entries under any other collection_root name files somewhere else.
     if prior is not None and prior.collection_root == "." and not force:
@@ -309,7 +309,7 @@ def build_source_manifest(
 
     pics = []
     for f in sorted(source_dir.iterdir()):
-        if not f.is_file() or f.suffix.lower() not in photo_extensions:
+        if not f.is_file() or f.suffix.lower() not in PHOTO_EXTENSIONS:
             continue
         stat = f.stat()
         mtime_str = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime(

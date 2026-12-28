@@ -10,6 +10,9 @@ from typing import List, Callable, Optional
 
 from normpic.util.hash import content_id
 
+# Lower case; compare with path.suffix.lower()
+PHOTO_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".heic", ".webp"})
+
 
 def create_symlink(
     source: Path,

@@ -3,7 +3,7 @@
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from ..model.manifest import Manifest
 from ..model.pic import Pic
@@ -17,7 +17,7 @@ from .manifest_manager import (
 )
 from ..template.filename import BASE32_ALPHABET, get_camera_code, format_timestamp
 from ..util.error_handling import ErrorHandler
-from ..util.filesystem import replace_symlink
+from ..util.filesystem import PHOTO_EXTENSIONS, replace_symlink
 from ..util.hash import content_id
 
 
@@ -28,6 +28,7 @@ def organize_photos(
     collection_description: Optional[str] = None,
     dry_run: bool = False,
     force: bool = False,
+    leftover_callback: Optional[Callable[[List[str]], None]] = None,
 ) -> Manifest:
     """Organize photos from source to destination with proper ordering and manifest generation.
 
@@ -36,12 +37,23 @@ def organize_photos(
         dest_dir: Destination directory for organized photos
         collection_name: Name of the photo collection
         collection_description: Optional description of the collection
-        dry_run: If True, create no symlinks and write nothing to source_dir
+        dry_run: If True, change no symlinks and write nothing to source_dir
         force: If True, hash every photo again
+        leftover_callback: Called once, after the run, with the sorted filenames
+            of the leftover links it removed, or would remove in a dry run
 
     Returns:
         Manifest object with organized photo information
+
+    Raises:
+        ValueError: If source_dir and dest_dir are the same folder
     """
+    # Photos that are symlinks would count as leftover links there
+    if source_dir.resolve() == dest_dir.resolve():
+        raise ValueError(
+            f"the photo folder and the output folder are the same folder: {dest_dir}"
+        )
+
     # Initialize error handler
     error_handler = ErrorHandler()
 
@@ -64,14 +76,13 @@ def organize_photos(
     source_hashes = {pic.relative_path: pic.hash for pic in source_manifest.pic}
 
     # Find all files in source directory and handle supported/unsupported formats
-    photo_extensions = {".jpg", ".jpeg", ".png", ".heic", ".webp"}
     source_photos = []
 
     for file_path in source_dir.iterdir():
         if file_path.is_file():
             if file_path.name in source_hashes:
                 source_photos.append(file_path)
-            elif file_path.suffix.lower() not in photo_extensions:
+            elif file_path.suffix.lower() not in PHOTO_EXTENSIONS:
                 error_handler.handle_unsupported_format(file_path)
 
     # Hash-keyed change detection
@@ -164,6 +175,14 @@ def organize_photos(
     serializer = ManifestSerializer()
     manifest_json = serializer.serialize(manifest, validate=True)
     manifest_file.write_text(manifest_json)
+
+    # Only now, so that a run that fails earlier removes nothing
+    leftover = _find_leftover_links(dest_dir, manifest)
+    if not dry_run:
+        for link in leftover:
+            link.unlink()
+    if leftover_callback:
+        leftover_callback([link.name for link in leftover])
 
     return manifest
 
@@ -297,6 +316,22 @@ def _links_to(link: Path, source: Path) -> bool:
     Path.resolve raises RuntimeError for one.
     """
     return link.is_symlink() and os.path.realpath(link) == str(source)
+
+
+def _find_leftover_links(dest_dir: Path, manifest: Manifest) -> List[Path]:
+    """Return the photo links in dest_dir that manifest does not name, sorted.
+
+    Files, folders, subfolder contents and links without a photo extension
+    are never included.
+    """
+    named = {pic.relative_path for pic in manifest.pic}
+    return sorted(
+        entry
+        for entry in dest_dir.iterdir()
+        if entry.is_symlink()
+        and entry.suffix.lower() in PHOTO_EXTENSIONS
+        and entry.name not in named
+    )
 
 
 def _create_ordered_pics(
