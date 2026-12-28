@@ -82,7 +82,7 @@ def organize_photos(
         current_hash = source_hashes[photo_path.name]
 
         if not manifest_manager.needs_reprocessing_by_hash(
-            current_hash, hash_index, current_mtime, dest_dir
+            current_hash, hash_index, current_mtime
         ):
             unchanged_pics.append(hash_index[current_hash])
             continue
@@ -135,10 +135,10 @@ def organize_photos(
     all_pics = unchanged_pics + newly_processed_pics
     _refuse_shared_filenames(all_pics, source_manifest)
 
-    # Create symlinks for newly processed photos (unless dry-run)
+    # Create the missing symlink of any photo in the manifest (unless dry-run)
     if not dry_run:
         pairs = resolve_symlink_pairs_by_hash(
-            source_manifest, source_dir, newly_processed_pics, dest_dir
+            source_manifest, source_dir, all_pics, dest_dir
         )
         for source_resolved, dest_path in pairs:
             dest_path.parent.mkdir(parents=True, exist_ok=True)

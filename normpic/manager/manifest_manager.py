@@ -153,16 +153,15 @@ class ManifestManager:
         current_hash: str,
         hash_index: Dict[str, "Pic"],
         current_mtime: float,
-        dest_dir: Optional[Union[Path, str]] = None,
     ) -> bool:
         """Check if a photo needs reprocessing using a hash-keyed manifest index.
+
+        A missing link is no reason to process a photo again.
 
         Args:
             current_hash: b3c32 hash of the source file (caller-computed)
             hash_index: {hash: Pic} built from a prior manifest
             current_mtime: source file mtime as float timestamp (caller-computed)
-            dest_dir: base directory for resolving matched_pic.relative_path; if
-                None the dest-existence check is skipped
 
         Returns:
             True if file needs reprocessing (new or changed), False if unchanged
@@ -170,11 +169,6 @@ class ManifestManager:
         matched = hash_index.get(current_hash)
         if matched is None:
             return True
-
-        if dest_dir is not None:
-            dest_path = Path(dest_dir) / matched.relative_path
-            if not dest_path.exists():
-                return True
 
         _fmt = "%Y-%m-%dT%H:%M:%S.%fZ"
         prev_mtime_float = datetime.fromisoformat(matched.mtime).timestamp()
