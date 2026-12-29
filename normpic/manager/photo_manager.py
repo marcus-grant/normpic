@@ -1,6 +1,5 @@
 """Photo collection management and organization."""
 
-import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
@@ -9,15 +8,15 @@ from ..model.manifest import Manifest
 from ..model.pic import Pic
 from ..util.exif import extract_exif_data, extract_camera_info, manifest_exif_values
 from ..template.filename import generate_filename
-from ..serializer.manifest import ManifestSerializer
 from .manifest_manager import (
     ManifestManager,
     update_source_manifest,
     build_hash_keyed_source_index,
 )
+from .output import OutputFolder, write_outputs
 from ..template.filename import BASE32_ALPHABET, get_camera_code, format_timestamp
 from ..util.error_handling import ErrorHandler
-from ..util.filesystem import PHOTO_EXTENSIONS, replace_symlink
+from ..util.filesystem import PHOTO_EXTENSIONS
 from ..util.hash import content_id
 
 
@@ -147,19 +146,10 @@ def organize_photos(
     all_pics = unchanged_pics + newly_processed_pics
     _refuse_shared_filenames(all_pics, source_manifest)
 
-    # Check every link before changing any; a dry run stops here in the same way
     pairs = resolve_symlink_pairs_by_hash(
         source_manifest, source_dir, all_pics, dest_dir
     )
-    _refuse_taken_filenames(pairs)
 
-    # Create missing links and replace those that point somewhere else
-    if not dry_run:
-        for source_resolved, dest_path in pairs:
-            if not _links_to(dest_path, source_resolved):
-                replace_symlink(source_resolved, dest_path)
-
-    # Create and save manifest
     manifest = Manifest(
         version="0.1.0",
         collection_name=collection_name,
@@ -169,18 +159,7 @@ def organize_photos(
         config={"collection_name": collection_name},
     )
 
-    # Save manifest (with .dryrun suffix in dry-run mode)
-    manifest_filename = "manifest.dryrun.json" if dry_run else "manifest.json"
-    manifest_file = dest_dir / manifest_filename
-    serializer = ManifestSerializer()
-    manifest_json = serializer.serialize(manifest, validate=True)
-    manifest_file.write_text(manifest_json)
-
-    # Only now, so that a run that fails earlier removes nothing
-    leftover = _find_leftover_links(dest_dir, manifest)
-    if not dry_run:
-        for link in leftover:
-            link.unlink()
+    leftover = write_outputs([OutputFolder(dest_dir, manifest, pairs)], dry_run)
     if leftover_callback:
         leftover_callback([link.name for link in leftover])
 
@@ -300,38 +279,6 @@ def _refuse_shared_filenames(pics: List[Pic], source_manifest: Manifest) -> None
                 f"{source_index[pic.hash].relative_path} "
                 f"would get the same filename: {pic.relative_path}"
             )
-
-
-def _refuse_taken_filenames(pairs: List[Tuple[Path, Path]]) -> None:
-    """Raise RuntimeError if anything but a symlink has a photo's filename."""
-    for _, dest_path in pairs:
-        if dest_path.exists() and not dest_path.is_symlink():
-            raise RuntimeError(f"a file or folder is in the way: {dest_path}")
-
-
-def _links_to(link: Path, source: Path) -> bool:
-    """Return whether link is a symlink that leads to the resolved source.
-
-    os.path.realpath accepts a link that points at itself; on Python 3.12
-    Path.resolve raises RuntimeError for one.
-    """
-    return link.is_symlink() and os.path.realpath(link) == str(source)
-
-
-def _find_leftover_links(dest_dir: Path, manifest: Manifest) -> List[Path]:
-    """Return the photo links in dest_dir that manifest does not name, sorted.
-
-    Files, folders, subfolder contents and links without a photo extension
-    are never included.
-    """
-    named = {pic.relative_path for pic in manifest.pic}
-    return sorted(
-        entry
-        for entry in dest_dir.iterdir()
-        if entry.is_symlink()
-        and entry.suffix.lower() in PHOTO_EXTENSIONS
-        and entry.name not in named
-    )
 
 
 def _create_ordered_pics(
