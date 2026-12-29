@@ -489,12 +489,7 @@ class TestHashKeyedChangeDetection:
         index = {}
         assert manager.needs_reprocessing_by_hash("b3c32:ZZZZ", index, 1000.0) is True
 
-    def test_unchanged(self, tmp_path):
-        dest_dir = tmp_path / "dest"
-        dest_dir.mkdir()
-        dest_file = dest_dir / "a.jpg"
-        dest_file.touch()
-
+    def test_unchanged(self):
         mtime_str = "2024-01-01T00:00:00.000000Z"
         prev_mtime = datetime.fromisoformat(mtime_str).timestamp()
         pic = _make_pic("b3c32:AAAA", 100, mtime_str, relative_path="a.jpg")
@@ -502,9 +497,7 @@ class TestHashKeyedChangeDetection:
 
         manager = ManifestManager()
         assert (
-            manager.needs_reprocessing_by_hash(
-                "b3c32:AAAA", index, prev_mtime, dest_dir=dest_dir
-            )
+            manager.needs_reprocessing_by_hash("b3c32:AAAA", index, prev_mtime)
             is False
         )
 
@@ -570,67 +563,20 @@ class TestHashKeyedChangeDetection:
             is False
         )
 
-    def test_dest_missing(self, tmp_path):
-        dest_dir = tmp_path / "dest"
-        dest_dir.mkdir()
-        # dest_dir / "a.jpg" is NOT created
-
-        mtime_str = "2024-01-01T00:00:00.000000Z"
-        prev_mtime = datetime.fromisoformat(mtime_str).timestamp()
-        pic = _make_pic("b3c32:AAAA", 100, mtime_str, relative_path="a.jpg")
-        index = {"b3c32:AAAA": pic}
-
-        manager = ManifestManager()
-        assert (
-            manager.needs_reprocessing_by_hash(
-                "b3c32:AAAA", index, prev_mtime, dest_dir=dest_dir
-            )
-            is True
-        )
-
-    def test_dest_check_uses_relative_path(self, tmp_path):
-        """dest-existence check resolves via relative_path, not dest_path."""
-        dest_dir = tmp_path / "dest"
-        dest_dir.mkdir()
-        # Only the relative_path target exists; dest_path target does not.
-        (dest_dir / "b.jpg").touch()
-
-        mtime_str = "2024-01-01T00:00:00.000000Z"
-        prev_mtime = datetime.fromisoformat(mtime_str).timestamp()
-        pic = Pic(
-            relative_path="b.jpg",
-            hash="b3c32:AAAA",
-            size_bytes=100,
-            mtime=mtime_str,
-        )
-        index = {"b3c32:AAAA": pic}
-
-        manager = ManifestManager()
-        # relative_path target ("b.jpg") exists; discriminates that the check
-        # uses relative_path and not some other field. Correct behavior: False.
-        assert (
-            manager.needs_reprocessing_by_hash(
-                "b3c32:AAAA", index, prev_mtime, dest_dir=dest_dir
-            )
-            is False
-        )
-
     # --- Cycle 4: equivalence test ---
 
     def test_hash_keyed_change_detection_categorizes_correctly(self, tmp_path):
-        """Hash-keyed detection correctly partitions new, stale, dest-missing, unchanged.
+        """Hash-keyed detection correctly partitions new, stale and unchanged.
 
-        Four source files against a prior manifest:
-        - A: unchanged (hash hit, current mtime, dest exists)
+        Four source files against a prior manifest, with no output folder:
+        - A: unchanged (hash hit, current mtime)
         - B: stale mtime (hash hit, mtime differs)
         - C: new (no hash in manifest)
-        - D: dest missing (hash hit, current mtime, but dest absent)
-        Expected: only A is unchanged; B, C, D need reprocessing.
+        - D: unchanged, like A
+        Expected: A and D are unchanged; B and C need reprocessing.
         """
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
 
         manager = ManifestManager()
 
@@ -660,7 +606,7 @@ class TestHashKeyedChangeDetection:
 
         stale_mtime = "2020-01-01T00:00:00.000000Z"
 
-        # Prior manifest: A (unchanged), B (stale mtime), D (dest missing).
+        # Prior manifest: A (unchanged), B (stale mtime), D (unchanged).
         # C is absent -- it is NEW.
         prior_manifest = _make_manifest(
             [
@@ -685,11 +631,6 @@ class TestHashKeyedChangeDetection:
             ]
         )
 
-        # Dest files: A exists, B exists (stale mtime still means reprocess), D missing
-        (dest_dir / "dest_a.jpg").touch()
-        (dest_dir / "dest_b.jpg").touch()
-        # dest_dir / "dest_d.jpg" intentionally absent
-
         source_photos = [path_a, path_b, path_c, path_d]
 
         hash_index = build_hash_keyed_source_index(prior_manifest)
@@ -698,14 +639,14 @@ class TestHashKeyedChangeDetection:
             current_hash = manager.compute_file_hash(photo_path)
             current_mtime = photo_path.stat().st_mtime
             if not manager.needs_reprocessing_by_hash(
-                current_hash, hash_index, current_mtime, dest_dir=dest_dir
+                current_hash, hash_index, current_mtime
             ):
                 unchanged.append(photo_path.name)
             else:
                 needs.append(photo_path.name)
 
-        assert set(unchanged) == {"a.jpg"}, f"unchanged={set(unchanged)}"
-        assert set(needs) == {"b.jpg", "c.jpg", "d.jpg"}, f"needs={set(needs)}"
+        assert set(unchanged) == {"a.jpg", "d.jpg"}, f"unchanged={set(unchanged)}"
+        assert set(needs) == {"b.jpg", "c.jpg"}, f"needs={set(needs)}"
 
 
 class TestCopyManifestRelativePath:

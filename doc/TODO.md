@@ -88,10 +88,16 @@ Settled:
 - The source manifest gets a filename other than `manifest.json`.
   - So no consumer can mistake it for the copy manifest.
   - The files already in photo folders need a plan.
+- A filename is the collection, time, camera, counter and code.
+  - The code comes last, so filenames still sort by raw time.
+  - The counter is there only for photos that share a second and camera.
+  - Filenames have no milliseconds.
 - Photos with no usable time sort last.
+  - Their filenames have `notime` in place of the time and camera.
   - Today `normpic/template/filename.py` names them from the current time.
   - `normpic/manager/photo_manager.py` does the same in two places.
   - So two runs give the same photo two different names.
+- Published originals keep the GPS location in their EXIF data.
 
 POTENTIALLY PROBLEMATIC decision, to be documented in these terms:
 
@@ -103,9 +109,16 @@ Deferred:
 
 - Whether normpic should read GPS from photos.
   - It never has, and no consumer uses it.
-- Whether published originals keep the GPS location in their EXIF data.
-  - They are published unchanged, so today they do.
 - Perceptual hashing, tags, comments and per-camera clock offsets.
+- Keeping the original filename in the name of a photo with no time.
+  - It would keep one person's numbered photos together and in order.
+
+Order of work, one branch each:
+
+- Hash codes in filenames, `notime`, and byte-identical originals.
+- `--ignore-file`.
+- The `--dest-dir` layout and the source manifest's new filename.
+- `--rendition`.
 
 ### EXIF editing: a discussion to hold
 
@@ -258,19 +271,3 @@ and never wired up.
       reprocessing; changing an unrelated field does not.
 - [ ] Hash the output-affecting fields and store the digest.
 - [ ] Compare on run and reprocess on mismatch.
-
-### Stale symlinks after a source move
-
-When a collection's source folder moves, a run fails with "File
-exists". A previous run left symlinks under
-`pics/COLLECTION/original` and `pics/COLLECTION/display` pointing at
-the old source path; the new run tries to create them again, finds
-the stale ones in the way, and stops instead of replacing them.
-
-Hit when the wedding source moved to `/opt/share/picture/wedding`.
-
-Workaround: delete those two link trees and rerun. They hold only
-normpic's links and manifests, so nothing is lost.
-
-- [ ] Replace stale links rather than failing on them.
-- [ ] Remove the link of a photo whose file is gone from the photo folder.

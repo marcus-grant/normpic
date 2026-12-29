@@ -14,6 +14,7 @@ from ..model.manifest import Manifest
 from ..model.pic import Pic
 from ..serializer.manifest import ManifestSerializer
 from ..util.exif import extract_camera_info, extract_exif_data, manifest_exif_values
+from ..util.filesystem import PHOTO_EXTENSIONS
 from ..util.manifest_validate import impl_validate
 
 
@@ -153,16 +154,15 @@ class ManifestManager:
         current_hash: str,
         hash_index: Dict[str, "Pic"],
         current_mtime: float,
-        dest_dir: Optional[Union[Path, str]] = None,
     ) -> bool:
         """Check if a photo needs reprocessing using a hash-keyed manifest index.
+
+        A missing link is no reason to process a photo again.
 
         Args:
             current_hash: b3c32 hash of the source file (caller-computed)
             hash_index: {hash: Pic} built from a prior manifest
             current_mtime: source file mtime as float timestamp (caller-computed)
-            dest_dir: base directory for resolving matched_pic.relative_path; if
-                None the dest-existence check is skipped
 
         Returns:
             True if file needs reprocessing (new or changed), False if unchanged
@@ -170,11 +170,6 @@ class ManifestManager:
         matched = hash_index.get(current_hash)
         if matched is None:
             return True
-
-        if dest_dir is not None:
-            dest_path = Path(dest_dir) / matched.relative_path
-            if not dest_path.exists():
-                return True
 
         _fmt = "%Y-%m-%dT%H:%M:%S.%fZ"
         prev_mtime_float = datetime.fromisoformat(matched.mtime).timestamp()
@@ -307,7 +302,6 @@ def build_source_manifest(
     Returns:
         Manifest covering all supported photos found in source_dir
     """
-    photo_extensions = {".jpg", ".jpeg", ".png", ".heic", ".webp"}
     stored: Dict[str, Pic] = {}
     # Entries under any other collection_root name files somewhere else.
     if prior is not None and prior.collection_root == "." and not force:
@@ -315,7 +309,7 @@ def build_source_manifest(
 
     pics = []
     for f in sorted(source_dir.iterdir()):
-        if not f.is_file() or f.suffix.lower() not in photo_extensions:
+        if not f.is_file() or f.suffix.lower() not in PHOTO_EXTENSIONS:
             continue
         stat = f.stat()
         mtime_str = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime(

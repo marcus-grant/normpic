@@ -332,6 +332,56 @@ class TestCLIIntegrationWithPhotoManager:
             assert (dest_dir / "manifest.dryrun.json").exists()
             assert not (dest_dir / "manifest.json").exists()
 
+    @pytest.fixture
+    def leftover_args(self, tmp_path: Path) -> list[str]:
+        """Return arguments for an output folder with two leftover links."""
+        source_dir = tmp_path / "source"
+        dest_dir = tmp_path / "dest"
+        source_dir.mkdir()
+        dest_dir.mkdir()
+        for name in ("old-b.jpg", "old-a.jpg"):
+            (dest_dir / name).symlink_to(tmp_path / "gone.jpg")
+        args = ["--source-dir", str(source_dir), "--dest-dir", str(dest_dir)]
+        return [*args, "--collection-name", "test"]
+
+    @staticmethod
+    def _printed_lines(args: list[str]) -> list[str]:
+        """Run the command and return the lines it printed."""
+        result = CliRunner().invoke(main, args)
+        assert result.exit_code == 0, result.output
+        return result.output.splitlines()
+
+    def test_cli_reports_removed_links(self, leftover_args: list[str]):
+        """Should print how many links went, and nothing when none are left."""
+        summary = "Processed 0 pics, 0 warnings, 0 errors"
+
+        assert self._printed_lines(leftover_args) == [
+            summary,
+            "Removed 2 leftover links",
+        ]
+        assert self._printed_lines(leftover_args) == [summary]
+
+    def test_cli_reports_links_a_dry_run_would_remove(self, leftover_args: list[str]):
+        """Should print how many links a normal run would remove."""
+        assert self._printed_lines([*leftover_args, "--dry-run"]) == [
+            "Processed 0 pics, 0 warnings, 0 errors",
+            "Would remove 2 leftover links",
+        ]
+
+    @pytest.mark.parametrize(
+        "flags, line",
+        [
+            ((), "Removed 2 leftover links"),
+            (("--dry-run",), "Would remove 2 leftover links"),
+        ],
+    )
+    def test_cli_verbose_names_leftover_links(self, leftover_args, flags, line):
+        """Should print each leftover filename below the line."""
+        lines = self._printed_lines([*leftover_args, "--verbose", *flags])
+
+        start = lines.index(line)
+        assert lines[start + 1 : start + 3] == ["  old-a.jpg", "  old-b.jpg"]
+
     def test_cli_help_displays_usage_information(self):
         """Should display help information when --help flag is used."""
         runner = CliRunner()

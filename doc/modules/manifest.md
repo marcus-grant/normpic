@@ -74,9 +74,12 @@ manifest_file = dest_dir / manifest_filename
 
 **Dry-run characteristics:**
 
-- No symlinks created  
+- No symlinks created, replaced or removed
 - Nothing written to the photo folder
 - Manifest shows what would be organized
+- Starts from `manifest.json`, as a normal run does
+  - So it shows the filenames that published photos keep
+  - An earlier `manifest.dryrun.json` is not read
 - Useful for preview/validation before actual processing
 
 ## Manifest Loading
@@ -154,12 +157,11 @@ This prevents manifest corruption from interrupted writes or system crashes.
 
 Every run compares the photo folder with the source manifest first.
 See [Source Manifest](#source-manifest).
-A photo keeps its record in the copy manifest when all of these hold:
-
-- the record has the same hash and mtime as the photo;
-- its file in the output folder exists.
-
+A photo keeps its record in the copy manifest when the record has the same
+hash and mtime as the photo.
 Every other photo is processed again.
+A missing or wrong link does not matter here.
+[Filesystem Operations](filesystem.md) says how links are put right.
 A changed collection name does not rename photos already published.
 
 ## Integration with Other Tools

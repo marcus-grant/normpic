@@ -102,6 +102,7 @@ def main(
         if verbose:
             click.echo("Processing photos...")
 
+        leftover: list[str] = []
         manifest = organize_photos(
             source_dir=source_dir,
             dest_dir=dest_dir,
@@ -109,6 +110,7 @@ def main(
             collection_description=config.collection_description,
             dry_run=dry_run,
             force=config.force_reprocess,
+            leftover_callback=leftover.extend,
         )
 
         # Output summary
@@ -117,6 +119,13 @@ def main(
         errors = 0  # TODO: Count errors from manifest
 
         click.echo(f"Processed {pic_count} pics, {warnings} warnings, {errors} errors")
+
+        if leftover:
+            action = "Would remove" if dry_run else "Removed"
+            click.echo(f"{action} {len(leftover)} leftover links")
+            if verbose:
+                for name in leftover:
+                    click.echo(f"  {name}")
 
         if verbose:
             manifest_file = "manifest.dryrun.json" if dry_run else "manifest.json"

@@ -4,10 +4,14 @@ Provides symlink operations, file validation, and hash computation
 for the NormPic photo processing pipeline.
 """
 
+import os
 from pathlib import Path
 from typing import List, Callable, Optional
 
 from normpic.util.hash import content_id
+
+# Lower case; compare with path.suffix.lower()
+PHOTO_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png", ".heic", ".webp"})
 
 
 def create_symlink(
@@ -42,8 +46,6 @@ def create_symlink(
 
     if atomic:
         # Atomic operation: create temp symlink then rename
-        import os
-
         temp_dest = destination.parent / f".tmp_{destination.name}_{os.getpid()}"
         try:
             temp_dest.symlink_to(source)
@@ -56,6 +58,30 @@ def create_symlink(
     else:
         # Direct symlink creation
         destination.symlink_to(source)
+
+
+def replace_symlink(source: Path, destination: Path) -> None:
+    """Make destination a symlink to source, in place of any older symlink.
+
+    The new link is renamed over the old one, so destination is never missing.
+    The caller makes sure that destination is not a file or a folder.
+
+    Args:
+        source: Path the symlink points to
+        destination: Path for the symlink; may be a symlink already
+    """
+    destination.parent.mkdir(parents=True, exist_ok=True)
+
+    # The name keeps the extension, so that a temporary link left by a killed
+    # run looks like any other photo link that the manifest does not name.
+    temp = destination.parent / f".tmp_{os.getpid()}_{destination.name}"
+    temp.unlink(missing_ok=True)
+    try:
+        temp.symlink_to(source)
+        temp.replace(destination)
+    except OSError:
+        temp.unlink(missing_ok=True)
+        raise
 
 
 def validate_symlink_integrity(symlink_path: Path) -> bool:
