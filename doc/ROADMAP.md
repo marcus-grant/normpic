@@ -165,7 +165,6 @@ Good grab bag of fairly isolated PR-sized improvements.
 
 ### Correctness and robustness
 
-- Deletion detection and safe cleanup.
 - Multiple error tracking per pic.
 - Readable errors for invalid configuration.
   A config that fails schema validation surfaces the raw

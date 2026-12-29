@@ -3,6 +3,22 @@
 Entries for post-v0.1.0 development.
 Each entry filed under a date header with the branch that produced it.
 
+## 2026-12-29
+
+### fix/leftover-links
+
+- Made the photo links in the output folder match its manifest.
+  - A missing link is created, and its photo keeps its filename.
+  - A link that points somewhere else is replaced in one step.
+  - So a moved or copied photo folder no longer needs a manual cleanup.
+- Removed leftover photo links after each successful run.
+  - The command prints how many, and `--verbose` prints their filenames.
+  - Files, folders, subfolders and links to other formats always stay.
+- Stopped the run when a file or folder is in the way of a photo link.
+- Refused one folder as both photo folder and output folder.
+- Made a dry run start from `manifest.json`.
+  - It shows the filenames and leftover links of a normal run.
+
 ## 2026-12-25
 
 ### fix/source-manifest
