@@ -70,6 +70,8 @@ This allows flexible deployment scenarios while maintaining predictable override
 - Path where organized photos and manifest will be created
 - Will be created if it doesn't exist
 - Must be writable
+- Must not be the same folder as `source_dir`
+- Photo links in it that the manifest does not name are removed
 
 **Examples:**
 ```json

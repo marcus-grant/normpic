@@ -74,6 +74,8 @@ Override destination directory for organized photos.
 normpic --dest-dir /path/to/organized/photos
 ```
 
+It may not be the source directory.
+
 ### --collection-name
 
 Override collection name used in generated filenames.
@@ -134,7 +136,7 @@ normpic --config wedding-config.json --verbose
 | Flag | Description | Default |
 |------|-------------|---------|
 | `--config PATH` | Path to configuration file | `./config.json` |
-| `--dry-run` | Generate manifest without creating symlinks | False |
+| `--dry-run` | Generate manifest without changing symlinks | False |
 | `--verbose` | Show detailed processing information | False |
 | `--force` | Hash every photo again, ignoring stored hashes | False |
 | `--help` | Show help message | - |
@@ -153,12 +155,27 @@ NormPic displays a summary after processing:
 Processed 42 pics, 3 warnings, 0 errors
 ```
 
+A run also removes the photo links in the output folder that its manifest
+does not name, such as the link of a deleted photo.
+When there are any, it prints one more line:
+
+```txt
+Removed 2 leftover links
+```
+
+A dry run removes none and prints this instead:
+
+```txt
+Would remove 2 leftover links
+```
+
 In verbose mode, you'll see:
 
 - Configuration loading details
 - Source and destination directories
 - Collection name and description
 - Processing progress
+- The filename of each leftover link
 - Manifest file location
 
 ## Future Development

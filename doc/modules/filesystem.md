@@ -6,32 +6,66 @@ NormPic performs minimal filesystem operations, primarily focused on symlink cre
 
 ## Symlink Operations
 
-### Symlink Creation
+After a successful run, the photo links in the output folder are exactly the
+ones its copy manifest names.
+Each one points at the photo in the current photo folder.
+The code is in `normpic/manager/photo_manager.py`.
 
-Current implementation in `normpic/manager/photo_manager.py`:
+### Creating and Replacing Links
 
 ```python
-# Create symlinks for organized photos. Source and copy manifests are
-# reconciled by content hash; each pic addresses its file by
-# relative_path, not a stored source path.
-for pic in copy_manifest.pic:
-    link = dest_dir / pic.relative_path
-    link.parent.mkdir(parents=True, exist_ok=True)
+# Source and copy manifests are reconciled by content hash; each pic
+# addresses its file by relative_path, not a stored source path.
+pairs = resolve_symlink_pairs_by_hash(
+    source_manifest, source_dir, all_pics, dest_dir
+)
+_refuse_taken_filenames(pairs)
 
-    if not link.exists():
-        source = (
-            source_dir / source_manifest.collection_root
-            / source_pic.relative_path
-        )
-        link.symlink_to(source.resolve())
+for source_resolved, dest_path in pairs:
+    if not _links_to(dest_path, source_resolved):
+        replace_symlink(source_resolved, dest_path)
 ```
 
-**Key behaviors:**
+- Every photo in the copy manifest is checked, not only new ones.
+- A missing link is created, and its photo keeps its filename.
+- A link that points anywhere else is replaced.
+  - This happens when the photo folder moved or was copied.
+  - It also happens when a file was renamed inside the photo folder.
+  - A broken link counts too.
+- A link that is already right is left untouched.
+- The new link is renamed over the old one, so the filename is never missing.
+- Links are absolute paths.
+- The original photos are never changed.
 
-- Creates parent directories as needed
-- Uses absolute path resolution for symlinks
-- Skips existing symlinks (no overwrite)
-- Never changes the original photos
+A file or folder with a filename that a photo needs stops the run.
+The error names it.
+This happens before any link changes and before the copy manifest is written.
+A dry run stops with the same error.
+
+### Removing Leftover Links
+
+Leftover links are removed after the copy manifest is written.
+A leftover link meets all of these:
+
+- it is a symlink directly inside the output folder;
+- it has a supported photo extension, in any case;
+- the new copy manifest does not name it.
+
+So a link that no earlier manifest named is removed too.
+
+These are never removed:
+
+- the file a link points to;
+- a regular file or a folder;
+- anything in a subfolder;
+- a link without a photo extension.
+
+A run that fails before the copy manifest is written removes nothing.
+A dry run removes nothing, and reports what a normal run would remove.
+
+The output folder may not be the photo folder.
+Photos that are symlinks themselves could be removed there.
+The run stops before it writes anything.
 
 ### Directory Structure
 
@@ -62,11 +96,12 @@ Case-insensitive matching:
 ### File Discovery
 
 ```python
-photo_extensions = {'.jpg', '.jpeg', '.png', '.heic', '.webp'}
+from normpic.util.filesystem import PHOTO_EXTENSIONS
+
 source_photos = []
 
 for file_path in source_dir.iterdir():
-    if file_path.is_file() and file_path.suffix.lower() in photo_extensions:
+    if file_path.is_file() and file_path.suffix.lower() in PHOTO_EXTENSIONS:
         source_photos.append(file_path)
 ```
 
@@ -138,6 +173,21 @@ create_symlink(source, link, atomic=False)
 - **Progress reporting**: Optional callback for UI integration
 - **Parent directory creation**: Creates destination directories as needed
 - **Error handling**: Clear exceptions for missing sources or existing destinations
+
+#### `replace_symlink(source, destination)`
+
+Makes `destination` a symlink to `source`, in place of any older symlink:
+
+```python
+from normpic.util.filesystem import replace_symlink
+
+replace_symlink(source, link)
+```
+
+- It makes a temporary link and renames it over `destination`.
+- The caller checks first that `destination` is not a file or a folder.
+- `photo_manager.py` uses this one, because `create_symlink` refuses a
+  destination that exists.
 
 #### `validate_symlink_integrity(symlink_path)`
 
@@ -272,7 +322,7 @@ The filesystem utilities provide low-level operations, while photo manager provi
 | Component | Responsibility |
 |-----------|---------------|
 | `normpic/util/filesystem.py` | Atomic symlinks, hash computation, broken link detection |
-| `normpic/manager/photo_manager.py` | Photo discovery, EXIF extraction, filename generation |
+| `normpic/manager/photo_manager.py` | The whole run, link checks included |
 
 ## Future Enhancements
 
@@ -298,7 +348,7 @@ def warn_nested_structure(source_dir: Path) -> List[str]:
 
 ```python
 try:
-    link.symlink_to(source.resolve())
+    replace_symlink(source.resolve(), link)
 except PermissionError:
     logger.error(f"Permission denied creating symlink: {link}")
 except OSError as e:

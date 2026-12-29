@@ -68,7 +68,20 @@ See the anticipated-additions list in
 - Two different photos have the same time and the same camera code.
   This can happen when a photo is added after its neighbor was published.
 - The message names the filename and both original files.
-- The run stops before it creates links or writes the copy manifest.
+- The run stops before it changes links or writes the copy manifest.
+
+### "a file or folder is in the way"
+
+- Something that is not a link has a filename that a photo needs.
+- The message names it.
+- NormPic replaces links only, so move or delete it yourself.
+- The run stops before it changes links or writes the copy manifest.
+
+### "are the same folder"
+
+- `source_dir` and `dest_dir` name one folder, perhaps through a symlink.
+- Choose another output folder.
+- The run stops before it writes anything.
 
 ### "Corrupted file" warnings
 

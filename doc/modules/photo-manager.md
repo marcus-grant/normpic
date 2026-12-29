@@ -6,22 +6,30 @@ The `normpic/manager/photo_manager.py` module provides complete photo collection
 
 ## Main Function
 
-### `organize_photos(source_dir, dest_dir, collection_name, collection_description=None, dry_run=False, force=False)`
+### `organize_photos(source_dir, dest_dir, collection_name, collection_description=None, dry_run=False, force=False, leftover_callback=None)`
 
 **Purpose**: End-to-end photo organization workflow
 
 **Process**:
-1. Updates the source manifest via `update_source_manifest()`
-2. Discovers photos in source directory (jpg, jpeg, png, heic, webp)
-3. Extracts EXIF and camera metadata via `normpic/util/exif.py`
-4. Orders photos with burst preservation via `_order_photos_with_burst_preservation()`
-5. Generates standardized filenames via `normpic/template/filename.py`
-6. Stops if two different photos would get the same filename
-7. Creates symlinks in destination directory
-8. Generates and saves the copy manifest via `normpic/serializer/manifest.py`
+1. Stops if the source and destination directories are the same
+2. Updates the source manifest via `update_source_manifest()`
+3. Discovers photos in source directory (jpg, jpeg, png, heic, webp)
+4. Extracts EXIF and camera metadata via `normpic/util/exif.py`
+5. Orders photos with burst preservation via `_order_photos_with_burst_preservation()`
+6. Generates standardized filenames via `normpic/template/filename.py`
+7. Stops if two different photos would get the same filename
+8. Stops if a file or folder has a filename that a photo needs
+9. Creates missing symlinks and replaces wrong ones
+10. Generates and saves the copy manifest via `normpic/serializer/manifest.py`
+11. Removes leftover symlinks
 
-A dry run creates no symlinks and writes nothing to the source directory.
+A dry run changes no symlinks and writes nothing to the source directory.
 [Manifest Operations](manifest.md) describes both manifests.
+[Filesystem Operations](filesystem.md) describes the symlinks.
+
+`leftover_callback` is called once, at the end of the run.
+It gets the sorted filenames of the leftover links that were removed.
+In a dry run it gets those that a normal run would remove.
 
 **Returns**: `Manifest` object with organized photo information
 
