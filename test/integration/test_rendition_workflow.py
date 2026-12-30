@@ -388,6 +388,35 @@ def test_names_differing_only_by_extension_are_refused(tmp_path: Path):
     assert list(collection_dir.iterdir()) == []
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize("rendition_class", ["display", "preview", "thumb"])
+def test_forgotten_class_is_refused(
+    folders, tmp_path: Path, rendition_class: str, dry_run: bool
+):
+    """A run without a published class would leave it behind."""
+    full, web, collection_dir = folders
+    organize_photos(full, collection_dir, "test", rendition={rendition_class: web})
+    _save(full / "d.jpg", 3, "black")
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(ValueError, match=f"--rendition {rendition_class}="):
+        organize_photos(full, collection_dir, "test", dry_run=dry_run)
+
+    assert _snapshot(tmp_path) == before
+
+
+def test_class_folder_without_manifest_is_fine(folders):
+    """Another program's images in display/ do not stop a run."""
+    full, _, collection_dir = folders
+    theirs = _save(collection_dir / "display" / "made-elsewhere.jpg", 1)
+    content = theirs.read_bytes()
+
+    organize_photos(full, collection_dir, "test")
+
+    assert len(_records(collection_dir / "original")) == 3
+    assert theirs.read_bytes() == content
+
+
 def _cli_args(folders: tuple[Path, Path, Path], *flags: str) -> list[str]:
     """Return command arguments for the fixture's folders."""
     full, web, collection_dir = folders

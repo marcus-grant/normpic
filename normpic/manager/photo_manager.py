@@ -19,6 +19,7 @@ from .rendition import (
     RENDITION_CLASSES,
     check_renditions,
     pair_every_class,
+    refuse_forgotten_classes,
     refuse_names_differing_by_extension,
     rendition_entries,
 )
@@ -55,7 +56,8 @@ def organize_photos(
 
     Raises:
         ValueError: If source_dir is an output folder, dest_dir has the old
-            layout, or the supplied folders cannot be used or paired
+            layout, the supplied folders cannot be used or paired, or a
+            published class has none
     """
     original_dir = dest_dir / ORIGINAL
     renditions = dict(rendition or {})
@@ -75,6 +77,7 @@ def organize_photos(
 
     # Before anything is written, the source manifests included
     check_renditions(renditions, source_dir, dest_dir)
+    refuse_forgotten_classes(renditions, dest_dir)
     supplied_pairs = pair_every_class(source_dir, renditions)
 
     # Initialize error handler

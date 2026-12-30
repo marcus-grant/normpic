@@ -107,6 +107,28 @@ def check_renditions(
         taken[resolved] = name
 
 
+def refuse_forgotten_classes(renditions: Mapping[str, Path], dest_dir: Path) -> None:
+    """Refuse a run that would leave a published class behind.
+
+    A class folder without manifest.json is not one that normpic published.
+
+    Args:
+        renditions: {class: folder of supplied files} of this run
+        dest_dir: Folder of the collection
+
+    Raises:
+        ValueError: If a class folder holds manifest.json and the run has no
+            supplied folder for that class
+    """
+    for name in RENDITION_CLASSES:
+        folder = dest_dir / name
+        if name not in renditions and (folder / "manifest.json").exists():
+            raise ValueError(
+                f"{folder} holds a manifest.json, so it is published; "
+                f"pass --rendition {name}=DIR, or delete that folder"
+            )
+
+
 def pair_every_class(
     source_dir: Path, renditions: Mapping[str, Path]
 ) -> Dict[str, Dict[str, str]]:
