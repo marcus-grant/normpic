@@ -380,7 +380,8 @@ class TestCLIIntegrationWithPhotoManager:
         lines = self._printed_lines([*leftover_args, "--verbose", *flags])
 
         start = lines.index(line)
-        assert lines[start + 1 : start + 3] == ["  old-a.jpg", "  old-b.jpg"]
+        names = ["  original/old-a.jpg", "  original/old-b.jpg"]
+        assert lines[start + 1 : start + 3] == names
 
     def test_cli_help_displays_usage_information(self):
         """Should display help information when --help flag is used."""

@@ -13,6 +13,21 @@ from normpic.manager.photo_manager import organize_photos
 from normpic.manager.config_manager import load_config_with_full_precedence
 
 
+def _parse_renditions(
+    ctx: click.Context, param: click.Parameter, values: tuple[str, ...]
+) -> dict[str, Path]:
+    """Turn the --rendition values into {class: folder}."""
+    folders: dict[str, Path] = {}
+    for value in values:
+        name, _, folder = value.partition("=")
+        if not folder:
+            raise click.BadParameter(f"{value!r} is not CLASS=DIR")
+        if name in folders:
+            raise click.BadParameter(f"{name} is given twice")
+        folders[name] = Path(folder)
+    return folders
+
+
 @click.command()
 @click.option(
     "--config",
@@ -44,6 +59,13 @@ from normpic.manager.config_manager import load_config_with_full_precedence
     default=None,
     help="Collection name for photo filenames (overrides config file and env)"
 )
+@click.option(
+    "--rendition",
+    multiple=True,
+    metavar="CLASS=DIR",
+    callback=_parse_renditions,
+    help="Publish DIR's files with their originals as display, preview or thumb",
+)
 def main(
     config_path: Optional[Path], 
     dry_run: bool, 
@@ -51,7 +73,8 @@ def main(
     force: bool,
     source_dir: Optional[Path],
     dest_dir: Optional[Path], 
-    collection_name: Optional[str]
+    collection_name: Optional[str],
+    rendition: dict[str, Path],
 ):
     """Organize and rename photo collections with consistent schema.
 
@@ -113,6 +136,7 @@ def main(
             dry_run=dry_run,
             force=config.force_reprocess,
             report_callback=reports.append,
+            rendition=rendition,
         )
         leftover = reports[0].leftover_links
 
@@ -122,6 +146,11 @@ def main(
         errors = 0  # TODO: Count errors from manifest
 
         click.echo(f"Processed {pic_count} pics, {warnings} warnings, {errors} errors")
+        for pairing in reports[0].pairings:
+            click.echo(
+                f"Paired {pairing.paired} of {pairing.total} photos "
+                f"with supplied {pairing.rendition_class} files"
+            )
 
         if leftover:
             action = "Would remove" if dry_run else "Removed"

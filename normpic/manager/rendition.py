@@ -1,9 +1,16 @@
-"""Pairing supplied files with their originals. Nothing here writes."""
+"""Supplied files and their originals. Nothing here writes."""
 
+from dataclasses import replace
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Mapping, Set, Tuple
 
+from ..model.manifest import Manifest
+from ..model.pic import Pic
 from ..util.filesystem import PHOTO_EXTENSIONS
+from .output import ORIGINAL
+
+# The classes a supplied file can be published as
+RENDITION_CLASSES = ("display", "preview", "thumb")
 
 # How many problems an error message names
 MAX_NAMED = 10
@@ -59,6 +66,146 @@ def pair_renditions(original_dir: Path, supplied_dir: Path) -> Dict[str, str]:
         raise PairingError("\n".join(lines), problems)
 
     return pairs
+
+
+def check_renditions(
+    renditions: Mapping[str, Path], source_dir: Path, dest_dir: Path
+) -> None:
+    """Refuse classes and supplied folders that a run cannot use.
+
+    Args:
+        renditions: {class: folder of supplied files}
+        source_dir: Folder of the original photos
+        dest_dir: Folder of the collection
+
+    Raises:
+        ValueError: If a class is unknown, or its folder does not exist, holds
+            no photos, or is also a folder the run already uses
+    """
+    written = [dest_dir, dest_dir / ORIGINAL]
+    written += [dest_dir / name for name in RENDITION_CLASSES]
+    output_folders = {folder.resolve() for folder in written}
+    taken = {source_dir.resolve(): "photo"}
+
+    for name, folder in renditions.items():
+        if name not in RENDITION_CLASSES:
+            raise ValueError(
+                f"unknown rendition class: {name!r}; "
+                f"use one of {', '.join(RENDITION_CLASSES)}"
+            )
+        if not folder.is_dir():
+            raise ValueError(f"the {name} folder does not exist: {folder}")
+        resolved = folder.resolve()
+        if resolved in taken:
+            raise ValueError(
+                f"the {name} folder is also the {taken[resolved]} folder: {folder}"
+            )
+        if resolved in output_folders:
+            raise ValueError(f"the {name} folder is also an output folder: {folder}")
+        if not _photos_by_stem(folder):
+            raise ValueError(f"the {name} folder holds no photos: {folder}")
+        taken[resolved] = name
+
+
+def pair_every_class(
+    source_dir: Path, renditions: Mapping[str, Path]
+) -> Dict[str, Dict[str, str]]:
+    """Pair every class, so that one error reports the problems of all.
+
+    Returns:
+        {class: {original filename: supplied filename}}
+
+    Raises:
+        PairingError: If any class cannot be paired
+    """
+    pairs: Dict[str, Dict[str, str]] = {}
+    errors: List[PairingError] = []
+    for name, folder in renditions.items():
+        try:
+            pairs[name] = pair_renditions(source_dir, folder)
+        except PairingError as error:
+            errors.append(error)
+
+    if errors:
+        raise PairingError(
+            "\n".join(str(error) for error in errors),
+            [problem for error in errors for problem in error.problems],
+        )
+    return pairs
+
+
+def refuse_names_differing_by_extension(
+    pics: List[Pic], originals: Mapping[str, str], supplied: Set[str]
+) -> None:
+    """Refuse published names that only their extension keeps apart.
+
+    A supplied file has its own extension, so it could take such a name.
+
+    Args:
+        pics: Entries of the originals
+        originals: {hash: original filename}
+        supplied: Original filenames that have a supplied file
+
+    Raises:
+        RuntimeError: If two such names exist and either photo has a supplied
+            file
+    """
+    by_stem: Dict[str, Dict[str, str]] = {}
+    for pic in pics:
+        names = by_stem.setdefault(Path(pic.relative_path).stem, {})
+        names[pic.relative_path] = originals[pic.hash]
+
+    for names in by_stem.values():
+        if len(names) > 1 and supplied.intersection(names.values()):
+            raise RuntimeError(
+                f"{' and '.join(sorted(names.values()))} would get names that "
+                f"differ only by extension: {' and '.join(sorted(names))}"
+            )
+
+
+def rendition_entries(
+    originals_manifest: Manifest,
+    originals: Mapping[str, str],
+    pairs: Mapping[str, str],
+    supplied_manifest: Manifest,
+) -> Tuple[Manifest, Dict[str, str]]:
+    """Build the manifest of one class, in the order of the originals.
+
+    Each entry has the file's own hash, size and mtime, and the name (apart
+    from the extension), time and camera of its original.
+
+    Args:
+        originals_manifest: Manifest of the published originals
+        originals: {hash: original filename}
+        pairs: {original filename: supplied filename}
+        supplied_manifest: Source manifest of the supplied folder
+
+    Returns:
+        The manifest, and {published name: supplied filename}
+    """
+    own = {pic.relative_path: pic for pic in supplied_manifest.pic}
+    pics: List[Pic] = []
+    files: Dict[str, str] = {}
+
+    for original in originals_manifest.pic:
+        filename = pairs.get(originals[original.hash])
+        if filename is None:
+            continue
+        name = Path(original.relative_path).stem + Path(filename).suffix
+        files[name] = filename
+        pics.append(
+            Pic(
+                hash=own[filename].hash,
+                size_bytes=own[filename].size_bytes,
+                mtime=own[filename].mtime,
+                relative_path=name,
+                timestamp=original.timestamp,
+                timestamp_source=original.timestamp_source,
+                camera=original.camera,
+            )
+        )
+
+    return replace(originals_manifest, pic=pics), files
 
 
 def _photos_by_stem(folder: Path) -> Dict[str, List[str]]:

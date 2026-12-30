@@ -2,11 +2,11 @@
 
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Tuple
 
 from ..model.manifest import Manifest
 from ..model.pic import Pic
-from ..model.report import RunReport
+from ..model.report import ClassPairing, RunReport
 from ..util.exif import extract_exif_data, extract_camera_info, manifest_exif_values
 from ..template.filename import generate_filename
 from .manifest_manager import (
@@ -15,6 +15,13 @@ from .manifest_manager import (
     build_hash_keyed_source_index,
 )
 from .output import ORIGINAL, OutputFolder, write_outputs
+from .rendition import (
+    RENDITION_CLASSES,
+    check_renditions,
+    pair_every_class,
+    refuse_names_differing_by_extension,
+    rendition_entries,
+)
 from ..template.filename import BASE32_ALPHABET, get_camera_code, format_timestamp
 from ..util.error_handling import ErrorHandler
 from ..util.filesystem import PHOTO_EXTENSIONS
@@ -29,6 +36,7 @@ def organize_photos(
     dry_run: bool = False,
     force: bool = False,
     report_callback: Optional[Callable[[RunReport], None]] = None,
+    rendition: Optional[Mapping[str, Path]] = None,
 ) -> Manifest:
     """Organize photos from source to destination with proper ordering and manifest generation.
 
@@ -40,18 +48,21 @@ def organize_photos(
         dry_run: If True, change no symlinks and write nothing to source_dir
         force: If True, hash every photo again
         report_callback: Called once, after the run, with what it did
+        rendition: {class: folder of supplied files to publish in that class}
 
     Returns:
-        Manifest object with organized photo information
+        Manifest object of the originals
 
     Raises:
-        ValueError: If source_dir is an output folder, or dest_dir has the old
-            layout
+        ValueError: If source_dir is an output folder, dest_dir has the old
+            layout, or the supplied folders cannot be used or paired
     """
     original_dir = dest_dir / ORIGINAL
+    renditions = dict(rendition or {})
 
     # Photos that are symlinks would count as leftover links there
-    for folder in (dest_dir, original_dir):
+    class_dirs = [dest_dir / name for name in RENDITION_CLASSES]
+    for folder in (dest_dir, original_dir, *class_dirs):
         if source_dir.resolve() == folder.resolve():
             raise ValueError(
                 f"the photo folder and the output folder are the same folder: {folder}"
@@ -61,6 +72,10 @@ def organize_photos(
             f"{dest_dir} holds a manifest.json, so it has the old layout; "
             "pass the folder above it, or delete the old output"
         )
+
+    # Before anything is written, the source manifests included
+    check_renditions(renditions, source_dir, dest_dir)
+    supplied_pairs = pair_every_class(source_dir, renditions)
 
     # Initialize error handler
     error_handler = ErrorHandler()
@@ -168,9 +183,45 @@ def organize_photos(
         config={"collection_name": collection_name},
     )
 
-    leftover = write_outputs([OutputFolder(original_dir, manifest, pairs)], dry_run)
+    folders = [OutputFolder(original_dir, manifest, pairs)]
+    pairings = []
+    # By hash, as for the links of the originals, so that the links of a pair
+    # lead to the same photo even when two originals are identical
+    originals = {
+        hash_: pic.relative_path
+        for hash_, pic in build_hash_keyed_source_index(source_manifest).items()
+    }
+    refuse_names_differing_by_extension(
+        all_pics,
+        originals,
+        {name for found in supplied_pairs.values() for name in found},
+    )
+    for rendition_class, supplied_dir in renditions.items():
+        class_manifest, files = rendition_entries(
+            manifest,
+            originals,
+            supplied_pairs[rendition_class],
+            update_source_manifest(supplied_dir, collection_name, force, dry_run),
+        )
+        class_dir = dest_dir / rendition_class
+        # By filename, not hash: identical supplied files each keep their link
+        links = [
+            ((supplied_dir / filename).resolve(), class_dir / name)
+            for name, filename in files.items()
+        ]
+        folders.append(OutputFolder(class_dir, class_manifest, links))
+        pairings.append(
+            ClassPairing(rendition_class, len(class_manifest.pic), len(all_pics))
+        )
+
+    leftover = write_outputs(folders, dry_run)
     if report_callback:
-        report_callback(RunReport(leftover_links=[link.name for link in leftover]))
+        report_callback(
+            RunReport(
+                leftover_links=[f"{link.parent.name}/{link.name}" for link in leftover],
+                pairings=pairings,
+            )
+        )
 
     return manifest
 

@@ -42,6 +42,7 @@ def write_outputs(folders: Sequence[OutputFolder], dry_run: bool) -> List[Path]:
     """
     # Check every link before changing any; a dry run stops here in the same way
     for folder in folders:
+        _refuse_taken_folder(folder.path)
         _refuse_taken_filenames(folder.links)
 
     # Create missing links and replace those that point somewhere else
@@ -70,6 +71,12 @@ def write_outputs(folders: Sequence[OutputFolder], dry_run: bool) -> List[Path]:
             link.unlink()
 
     return leftover
+
+
+def _refuse_taken_folder(path: Path) -> None:
+    """Raise RuntimeError if anything but a folder has an output folder's name."""
+    if (path.exists() or path.is_symlink()) and not path.is_dir():
+        raise RuntimeError(f"a file or folder is in the way: {path}")
 
 
 def _refuse_taken_filenames(pairs: List[Tuple[Path, Path]]) -> None:
