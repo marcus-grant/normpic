@@ -10,6 +10,7 @@ import pytest
 from normpic.manager.photo_manager import organize_photos
 from normpic.serializer.manifest import ManifestSerializer
 from normpic.util.hash import content_id
+from test.helpers.layout import output_folders
 
 A_LINK = "test-20240101T100001-r5a-0.jpg"
 B_LINK = "test-20240101T100001-r5a-1.jpg"
@@ -53,13 +54,12 @@ def folders(tmp_path: Path, save_photo) -> tuple[Path, Path]:
     a.jpg and b.jpg share a second and camera, and c.jpg stands alone.
     """
     source_dir = tmp_path / "source"
-    dest_dir = tmp_path / "dest"
     source_dir.mkdir()
-    dest_dir.mkdir()
+    _, dest_dir = output_folders(tmp_path)
     save_photo(source_dir / "a.jpg", 1, 100)
     save_photo(source_dir / "b.jpg", 1, 200)
     save_photo(source_dir / "c.jpg", 2)
-    organize_photos(source_dir, dest_dir, "test")
+    organize_photos(source_dir, dest_dir.parent, "test")
     return source_dir, dest_dir
 
 
@@ -74,7 +74,7 @@ class TestMissingLinks:
         assert set(links) == {A_LINK, B_LINK, C_LINK}
         (dest_dir / B_LINK).unlink()
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert _names(dest_dir) == names
         assert _links(dest_dir) == links
@@ -89,7 +89,7 @@ class TestWrongLinks:
         names = _names(dest_dir)
         moved = source_dir.rename(source_dir.with_name("moved"))
 
-        organize_photos(moved, dest_dir, "test")
+        organize_photos(moved, dest_dir.parent, "test")
 
         assert _names(dest_dir) == names
         assert _links(dest_dir) == {
@@ -105,7 +105,7 @@ class TestWrongLinks:
         shutil.copytree(source_dir, copy)
         save_photo(copy / "c.jpg", 2, 500)
 
-        organize_photos(copy, dest_dir, "test")
+        organize_photos(copy, dest_dir.parent, "test")
 
         assert _links(dest_dir) == {
             A_LINK: copy / "a.jpg",
@@ -121,7 +121,7 @@ class TestWrongLinks:
         names = _names(dest_dir)
         (source_dir / "a.jpg").rename(source_dir / "z.jpg")
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert _names(dest_dir) == names
         assert _links(dest_dir)[A_LINK] == source_dir / "z.jpg"
@@ -133,7 +133,7 @@ class TestWrongLinks:
         (dest_dir / A_LINK).unlink()
         (dest_dir / A_LINK).symlink_to(dest_dir / A_LINK)
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert _links(dest_dir) == links
 
@@ -147,7 +147,7 @@ class TestWrongLinks:
 
         before = identity()
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert identity() == before
 
@@ -173,7 +173,7 @@ class TestFilenameTaken:
         manifest = (dest_dir / "manifest.json").read_bytes()
 
         with pytest.raises(RuntimeError, match=C_LINK):
-            organize_photos(source_dir, dest_dir, "test", dry_run=dry_run)
+            organize_photos(source_dir, dest_dir.parent, "test", dry_run=dry_run)
 
         assert _links(dest_dir) == links
         assert sorted(p.name for p in dest_dir.iterdir()) == entries
@@ -190,9 +190,9 @@ class TestDryRunNames:
         source_dir, dest_dir = folders
         (source_dir / "a.jpg").unlink()
 
-        organize_photos(source_dir, dest_dir, "test", dry_run=True)
+        organize_photos(source_dir, dest_dir.parent, "test", dry_run=True)
         planned = _names(dest_dir, "manifest.dryrun.json")
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert planned == _names(dest_dir)
         assert set(planned.values()) == {B_LINK, C_LINK}
@@ -206,7 +206,7 @@ class TestLeftoverLinks:
         source_dir, dest_dir = folders
         (source_dir / "c.jpg").unlink()
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert set(_links(dest_dir)) == {A_LINK, B_LINK}
         assert set(_names(dest_dir).values()) == {A_LINK, B_LINK}
@@ -219,7 +219,7 @@ class TestLeftoverLinks:
         target.write_bytes(b"kept")
         (dest_dir / name).symlink_to(target)
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert set(_links(dest_dir)) == {A_LINK, B_LINK, C_LINK}
         assert target.read_bytes() == b"kept"
@@ -235,7 +235,7 @@ class TestLeftoverLinks:
         (dest_dir / "no_extension").symlink_to(photo)
         before = sorted(dest_dir.rglob("*"))
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert sorted(dest_dir.rglob("*")) == before
         assert (dest_dir / "file.jpg").read_bytes() == b"a regular file"
@@ -250,7 +250,7 @@ class TestLeftoverLinks:
             patch.object(ManifestSerializer, "serialize", side_effect=OSError("full")),
             pytest.raises(OSError, match="full"),
         ):
-            organize_photos(source_dir, dest_dir, "test")
+            organize_photos(source_dir, dest_dir.parent, "test")
 
         assert _links(dest_dir) == links
 
@@ -261,7 +261,7 @@ class TestLeftoverLinks:
         (source_dir / "c.jpg").unlink()
         links = _links(dest_dir)
 
-        organize_photos(source_dir, dest_dir, "test", dry_run=True)
+        organize_photos(source_dir, dest_dir.parent, "test", dry_run=True)
 
         assert _links(dest_dir) == links
 

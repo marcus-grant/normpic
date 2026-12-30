@@ -14,7 +14,7 @@ from .manifest_manager import (
     update_source_manifest,
     build_hash_keyed_source_index,
 )
-from .output import OutputFolder, write_outputs
+from .output import ORIGINAL, OutputFolder, write_outputs
 from ..template.filename import BASE32_ALPHABET, get_camera_code, format_timestamp
 from ..util.error_handling import ErrorHandler
 from ..util.filesystem import PHOTO_EXTENSIONS
@@ -34,7 +34,7 @@ def organize_photos(
 
     Args:
         source_dir: Source directory containing photos
-        dest_dir: Destination directory for organized photos
+        dest_dir: Folder of the collection; links and manifest go in original/
         collection_name: Name of the photo collection
         collection_description: Optional description of the collection
         dry_run: If True, change no symlinks and write nothing to source_dir
@@ -45,12 +45,21 @@ def organize_photos(
         Manifest object with organized photo information
 
     Raises:
-        ValueError: If source_dir and dest_dir are the same folder
+        ValueError: If source_dir is an output folder, or dest_dir has the old
+            layout
     """
+    original_dir = dest_dir / ORIGINAL
+
     # Photos that are symlinks would count as leftover links there
-    if source_dir.resolve() == dest_dir.resolve():
+    for folder in (dest_dir, original_dir):
+        if source_dir.resolve() == folder.resolve():
+            raise ValueError(
+                f"the photo folder and the output folder are the same folder: {folder}"
+            )
+    if (dest_dir / "manifest.json").exists():
         raise ValueError(
-            f"the photo folder and the output folder are the same folder: {dest_dir}"
+            f"{dest_dir} holds a manifest.json, so it has the old layout; "
+            "pass the folder above it, or delete the old output"
         )
 
     # Initialize error handler
@@ -63,7 +72,7 @@ def organize_photos(
 
     # Load existing manifest for incremental processing.
     # A dry run reads it too, so that it shows the filenames a normal run keeps.
-    manifest_manager = ManifestManager(dest_dir / "manifest.json")
+    manifest_manager = ManifestManager(original_dir / "manifest.json")
     existing_manifest = manifest_manager.load_manifest()
 
     # Hash-keyed index from dest manifest for reconciliation (content identity).
@@ -138,7 +147,7 @@ def organize_photos(
 
     # Create Pic objects with proper filenames for newly processed photos
     newly_processed_pics = _create_ordered_pics(
-        ordered_pics, collection_name, dest_dir, source_hashes
+        ordered_pics, collection_name, original_dir, source_hashes
     )
 
     # Combine unchanged pics with newly processed pics
@@ -147,7 +156,7 @@ def organize_photos(
     _refuse_shared_filenames(all_pics, source_manifest)
 
     pairs = resolve_symlink_pairs_by_hash(
-        source_manifest, source_dir, all_pics, dest_dir
+        source_manifest, source_dir, all_pics, original_dir
     )
 
     manifest = Manifest(
@@ -159,7 +168,7 @@ def organize_photos(
         config={"collection_name": collection_name},
     )
 
-    leftover = write_outputs([OutputFolder(dest_dir, manifest, pairs)], dry_run)
+    leftover = write_outputs([OutputFolder(original_dir, manifest, pairs)], dry_run)
     if report_callback:
         report_callback(RunReport(leftover_links=[link.name for link in leftover]))
 

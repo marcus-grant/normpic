@@ -2,6 +2,7 @@
 
 from normpic.manager.photo_manager import organize_photos
 from normpic.serializer.manifest import ManifestSerializer
+from test.helpers.layout import output_folders
 
 
 class TestErrorHandlingWorkflow:
@@ -14,9 +15,8 @@ class TestErrorHandlingWorkflow:
 
         # Arrange: Create mix of file types and scenarios
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
 
         # Supported formats with valid EXIF
         create_photo_with_exif(
@@ -56,7 +56,9 @@ class TestErrorHandlingWorkflow:
 
         # Act: Run photo organization
         result = organize_photos(
-            source_dir=source_dir, dest_dir=dest_dir, collection_name="test-collection"
+            source_dir=source_dir,
+            dest_dir=dest_dir.parent,
+            collection_name="test-collection",
         )
 
         # Assert: Processing completed with appropriate handling

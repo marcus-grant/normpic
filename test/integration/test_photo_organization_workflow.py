@@ -12,6 +12,7 @@ from normpic.model.pic import Pic
 from normpic.serializer.manifest import ManifestSerializer
 from normpic.util.hash import PREFIX
 from test.helpers.conformance import SCHEMA_PATH
+from test.helpers.layout import output_folders
 
 
 class TestPhotoOrganizationWorkflow:
@@ -24,9 +25,8 @@ class TestPhotoOrganizationWorkflow:
 
         # Arrange: Create photos from different cameras with controlled timestamps
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
 
         # Canon R5 photos (wedding collection)
         canon_early = create_photo_with_exif(
@@ -66,7 +66,7 @@ class TestPhotoOrganizationWorkflow:
         # Act: Organize photos and generate manifest
         manifest = organize_photos(
             source_dir=source_dir,
-            dest_dir=dest_dir,
+            dest_dir=dest_dir.parent,
             collection_name="wedding",
             collection_description="Wedding ceremony photos",
         )
@@ -123,9 +123,8 @@ class TestPhotoOrganizationWorkflow:
 
         # Arrange: Canon burst interrupted by iPhone
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
 
         # Canon burst start
         create_photo_with_exif(
@@ -164,7 +163,7 @@ class TestPhotoOrganizationWorkflow:
 
         # Act: Organize photos
         manifest = organize_photos(
-            source_dir=source_dir, dest_dir=dest_dir, collection_name="sports"
+            source_dir=source_dir, dest_dir=dest_dir.parent, collection_name="sports"
         )
 
         # Assert: Canon burst photos are adjacent (burst preservation)
@@ -186,9 +185,8 @@ class TestPhotoOrganizationWorkflow:
 
         # Arrange: Photos without EXIF data
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
 
         # Create files with controlled names and modification times
         photo1 = source_dir / "photo_z_last.jpg"
@@ -211,7 +209,7 @@ class TestPhotoOrganizationWorkflow:
 
         # Act: Organize photos
         manifest = organize_photos(
-            source_dir=source_dir, dest_dir=dest_dir, collection_name="no-exif"
+            source_dir=source_dir, dest_dir=dest_dir.parent, collection_name="no-exif"
         )
 
         # Assert: Filename ordering takes precedence over mtime
@@ -239,9 +237,8 @@ class TestPhotoOrganizationWorkflow:
     ):
         """Each organized pic carries relative_path equal to its bare dest filename."""
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
 
         create_photo_with_exif(
             source_dir / "IMG_001.jpg",
@@ -258,7 +255,7 @@ class TestPhotoOrganizationWorkflow:
 
         manifest = organize_photos(
             source_dir=source_dir,
-            dest_dir=dest_dir,
+            dest_dir=dest_dir.parent,
             collection_name="summer",
         )
 
@@ -293,9 +290,8 @@ class TestPhotoOrganizationWorkflow:
         import json as _json
 
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
 
         create_photo_with_exif(
             source_dir / "IMG_001.jpg",
@@ -334,7 +330,7 @@ class TestPhotoOrganizationWorkflow:
 
         manifest = organize_photos(
             source_dir=source_dir,
-            dest_dir=dest_dir,
+            dest_dir=dest_dir.parent,
             collection_name="test",
         )
 
@@ -362,9 +358,8 @@ class TestPhotoOrganizationWorkflow:
         from unittest.mock import patch
 
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
 
         create_photo_with_exif(
             source_dir / "IMG_001.jpg",
@@ -375,7 +370,7 @@ class TestPhotoOrganizationWorkflow:
 
         organize_photos(
             source_dir=source_dir,
-            dest_dir=dest_dir,
+            dest_dir=dest_dir.parent,
             collection_name="test",
         )
 
@@ -388,7 +383,7 @@ class TestPhotoOrganizationWorkflow:
         ):
             organize_photos(
                 source_dir=source_dir,
-                dest_dir=dest_dir,
+                dest_dir=dest_dir.parent,
                 collection_name="test",
             )
 
@@ -412,9 +407,8 @@ class TestSymlinkReconciliationByHash:
     def test_hash_reconciliation_agrees_with_stored_paths(self, tmp_path):
         """Hand-built fixture: hash-reconciled pairs match expected source/dest paths."""
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
 
         src_a = source_dir / "IMG_001.jpg"
         src_b = source_dir / "IMG_002.jpg"
@@ -477,9 +471,8 @@ class TestSymlinkReconciliationByHash:
     ):
         """Producer-generated manifests: hash-reconciled pairs have correct structure."""
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
 
         create_photo_with_exif(
             source_dir / "IMG_001.jpg",
@@ -496,7 +489,7 @@ class TestSymlinkReconciliationByHash:
 
         copy_manifest = organize_photos(
             source_dir=source_dir,
-            dest_dir=dest_dir,
+            dest_dir=dest_dir.parent,
             collection_name="wedding",
         )
 
@@ -518,9 +511,8 @@ class TestSymlinkReconciliationByHash:
     def test_no_source_match_raises(self, tmp_path):
         """Copy pic whose hash is absent from source index raises RuntimeError."""
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
 
         source_manifest = Manifest(
             version="0.1.0",
@@ -549,9 +541,8 @@ class TestProducerConformance:
     def _organize(self, create_photo_with_exif, tmp_path):
         """Run organize_photos on a single photo; return (manifest_json, dest_dir)."""
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
         create_photo_with_exif(
             source_dir / "IMG_001.jpg",
             DateTimeOriginal="2024:06:01 10:00:00",
@@ -559,7 +550,7 @@ class TestProducerConformance:
             Model="EOS R5",
         )
         organize_photos(
-            source_dir=source_dir, dest_dir=dest_dir, collection_name="test"
+            source_dir=source_dir, dest_dir=dest_dir.parent, collection_name="test"
         )
         return (dest_dir / "manifest.json").read_text(), dest_dir
 
@@ -608,9 +599,8 @@ class TestCutoverAcceptanceGate:
         from jsonschema import validate as _validate
 
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
 
         create_photo_with_exif(
             source_dir / "IMG_001.jpg",
@@ -627,7 +617,7 @@ class TestCutoverAcceptanceGate:
 
         manifest = organize_photos(
             source_dir=source_dir,
-            dest_dir=dest_dir,
+            dest_dir=dest_dir.parent,
             collection_name="cutover-gate",
         )
 
@@ -654,7 +644,7 @@ class TestCutoverAcceptanceGate:
 
         manifest2 = organize_photos(
             source_dir=source_dir,
-            dest_dir=dest_dir,
+            dest_dir=dest_dir.parent,
             collection_name="cutover-gate",
         )
 

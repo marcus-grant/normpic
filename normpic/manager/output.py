@@ -9,6 +9,9 @@ from ..model.manifest import Manifest
 from ..serializer.manifest import ManifestSerializer
 from ..util.filesystem import PHOTO_EXTENSIONS, replace_symlink
 
+# The folder inside the output folder that holds the originals
+ORIGINAL = "original"
+
 
 @dataclass(frozen=True)
 class OutputFolder:
@@ -53,6 +56,7 @@ def write_outputs(folders: Sequence[OutputFolder], dry_run: bool) -> List[Path]:
     serializer = ManifestSerializer()
     for folder in folders:
         manifest_json = serializer.serialize(folder.manifest, validate=True)
+        folder.path.mkdir(parents=True, exist_ok=True)
         (folder.path / manifest_filename).write_text(manifest_json)
 
     # Only now, so that a run that fails earlier removes nothing

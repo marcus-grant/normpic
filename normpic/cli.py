@@ -8,6 +8,7 @@ import click
 
 from normpic.model.config import Config
 from normpic.model.report import RunReport
+from normpic.manager.output import ORIGINAL
 from normpic.manager.photo_manager import organize_photos
 from normpic.manager.config_manager import load_config_with_full_precedence
 
@@ -35,7 +36,7 @@ from normpic.manager.config_manager import load_config_with_full_precedence
     "--dest-dir", 
     type=click.Path(file_okay=False, path_type=Path),
     default=None,
-    help="Destination directory for organized photos (overrides config file and env)"
+    help="Collection folder for the output (overrides config file and env)"
 )
 @click.option(
     "--collection-name",
@@ -131,7 +132,7 @@ def main(
 
         if verbose:
             manifest_file = "manifest.dryrun.json" if dry_run else "manifest.json"
-            click.echo(f"Manifest written to: {dest_dir / manifest_file}")
+            click.echo(f"Manifest written to: {dest_dir / ORIGINAL / manifest_file}")
 
     except FileNotFoundError as e:
         click.echo(f"Error: {e}", err=True)
