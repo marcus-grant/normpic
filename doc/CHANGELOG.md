@@ -3,6 +3,25 @@
 Entries for post-v0.1.0 development.
 Each entry filed under a date header with the branch that produced it.
 
+## 2026-12-30
+
+### ft/rendition
+
+- Made `--dest-dir` the collection's folder.
+  - Links and `manifest.json` for the photos go in `original/`.
+  - A folder that holds a `manifest.json` itself has the old layout, and
+    the run stops.
+- Added `--rendition CLASS=DIR` for `display`, `preview` and `thumb` files.
+  - A supplied file pairs with the original of the same filename, without
+    the extension.
+  - It is published in `CLASS/` under its original's name, with its own
+    extension.
+  - Its manifest entry has its own hash, size and mtime, and the time and
+    camera of its original.
+  - Any file that cannot be paired stops the run before anything is written.
+- Stopped a run that leaves out a class published earlier.
+- Named each leftover link with its folder in `--verbose` output.
+
 ## 2026-12-29
 
 ### fix/leftover-links
