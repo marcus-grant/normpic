@@ -7,6 +7,7 @@ from typing import Optional
 import click
 
 from normpic.model.config import Config
+from normpic.model.report import RunReport
 from normpic.manager.photo_manager import organize_photos
 from normpic.manager.config_manager import load_config_with_full_precedence
 
@@ -102,7 +103,7 @@ def main(
         if verbose:
             click.echo("Processing photos...")
 
-        leftover: list[str] = []
+        reports: list[RunReport] = []
         manifest = organize_photos(
             source_dir=source_dir,
             dest_dir=dest_dir,
@@ -110,8 +111,9 @@ def main(
             collection_description=config.collection_description,
             dry_run=dry_run,
             force=config.force_reprocess,
-            leftover_callback=leftover.extend,
+            report_callback=reports.append,
         )
+        leftover = reports[0].leftover_links
 
         # Output summary
         pic_count = len(manifest.pic)

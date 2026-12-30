@@ -6,6 +6,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from ..model.manifest import Manifest
 from ..model.pic import Pic
+from ..model.report import RunReport
 from ..util.exif import extract_exif_data, extract_camera_info, manifest_exif_values
 from ..template.filename import generate_filename
 from .manifest_manager import (
@@ -27,7 +28,7 @@ def organize_photos(
     collection_description: Optional[str] = None,
     dry_run: bool = False,
     force: bool = False,
-    leftover_callback: Optional[Callable[[List[str]], None]] = None,
+    report_callback: Optional[Callable[[RunReport], None]] = None,
 ) -> Manifest:
     """Organize photos from source to destination with proper ordering and manifest generation.
 
@@ -38,8 +39,7 @@ def organize_photos(
         collection_description: Optional description of the collection
         dry_run: If True, change no symlinks and write nothing to source_dir
         force: If True, hash every photo again
-        leftover_callback: Called once, after the run, with the sorted filenames
-            of the leftover links it removed, or would remove in a dry run
+        report_callback: Called once, after the run, with what it did
 
     Returns:
         Manifest object with organized photo information
@@ -160,8 +160,8 @@ def organize_photos(
     )
 
     leftover = write_outputs([OutputFolder(dest_dir, manifest, pairs)], dry_run)
-    if leftover_callback:
-        leftover_callback([link.name for link in leftover])
+    if report_callback:
+        report_callback(RunReport(leftover_links=[link.name for link in leftover]))
 
     return manifest
 
