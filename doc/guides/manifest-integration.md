@@ -45,8 +45,27 @@ A consumer must treat an absent field and a null field as equivalent.
 See the contract for the full required and optional split.
 normpic does not read GPS today, so its manifests have no `gps` field.
 
-Read the manifest in the output folder.
-The `manifest.json` in the photo folder is normpic's source manifest, and
+## Where the manifests are
+
+The folder given as `--dest-dir` is the collection's folder:
+
+```txt
+pics/wedding/
+|-- original/
+|   |-- manifest.json
+|   `-- wedding-24-01-01T100001-r5a.jpg -> /path/to/full/IMG_001.jpg
+`-- display/
+    |-- manifest.json
+    `-- wedding-24-01-01T100001-r5a.jpg -> /path/to/web/IMG_001.jpg
+```
+
+- `original/` is always written.
+- `display/`, `preview/` and `thumb/` are written for the classes given
+  with `--rendition`.
+- Each folder is a collection of its own, with its own `manifest.json`.
+
+Read the manifests in these folders.
+The `manifest.json` in a photo folder is normpic's source manifest, and
 its `relative_path` values are the original filenames.
 
 ## Loading a manifest
@@ -136,56 +155,94 @@ Two hashes differing means the file content changed.
 Two hashes matching means the content is identical, even if the file
 was moved or renamed.
 
-## Pairing variant collections
+## Pairing originals and renditions
 
-NormPic does not pair variant collections.
-The source collection and its compressed derivative are processed independently,
-each producing its own manifest.
-The manifests do not link corresponding pictures yet.
-A future version will implement some kind of linking of related pictures.
-
-A consumer that knows it holds a mirrored pair can match on
-`relative_path`.
-The generated name derives from EXIF time-stamp and camera, both of
-which survive compression, so corresponding photos receive the same
-name in both collections.
-
-```python
-def pair(full: dict, web: dict) -> dict:
-    """Match pics across two manifests of the same photo set."""
-    full_pics = {p["relative_path"]: p for p in full["pic"]}
-    web_pics = {p["relative_path"]: p for p in web["pic"]}
-    shared = full_pics.keys() & web_pics.keys()
-    return {path: (full_pics[path], web_pics[path]) for path in shared}
-```
-
-This holds only for a genuinely mirrored set.
-Verify it rather than assuming it.
-Compare the source filenames:
+Pairs come from one run with `--rendition`:
 
 ```bash
-diff <(ls /path/to/full) <(ls /path/to/web)
+normpic --source-dir full --rendition display=web \
+  --dest-dir pics/wedding --collection-name wedding
 ```
 
-Then assert the pair count against both manifests, and fail loudly on
-a mismatch rather than pairing silently wrong:
+A supplied file takes the published name of its original, with its own
+extension.
+So the two entries of a pair have the same `relative_path` without the
+extension:
 
 ```python
-assert len(paired) == len(full["pic"]) == len(web["pic"])
+from pathlib import Path
+
+
+def pair(original: dict, rendition: dict) -> dict:
+    """Match the pics of original/ with those of one class folder."""
+
+    def keyed(manifest: dict) -> dict:
+        pics = manifest["pic"]
+        return {str(Path(p["relative_path"]).with_suffix("")): p for p in pics}
+
+    originals = keyed(original)
+    return {key: (originals[key], p) for key, p in keyed(rendition).items()}
 ```
 
-Two caveats.
-`original_filename` is optional in version `0.1.0` and
-no producer path populates it,
-so it cannot be used as a pairing key.
-And photos sharing a time-stamp to the second receive a `-0`/`-1`
-ordinal suffix assigned by processing order, so their names agree
-across collections only while both hold the same set of files.
-Losing one member of a same-second group from one collection shifts
-that group's suffixes and incorrectly pairs them.
+Manifests made by separate runs of normpic are not paired.
+Their names may agree, but nothing keeps them in agreement.
 
-Automated variant pairing is likely to become a NormPic feature.
-The approach is not settled, so version `0.1.0` leaves pairing to consumers.
+### Pairing rules
+
+- normpic pairs files by original filename without the extension.
+  - `IMG_001.heic` pairs with `IMG_001.jpg`.
+  - Upper and lower case count.
+- Only files with a supported photo extension are looked at.
+  - Subfolders are not looked into.
+- Each supplied file needs exactly one original.
+- An original may have no supplied file.
+  - It is then only in `original/`.
+- An original that is left out as corrupted leaves its supplied files out.
+
+A run that cannot pair every supplied file writes nothing.
+[errors.md](errors.md) lists the reasons.
+
+### What a rendition entry holds
+
+A class manifest has one entry for each supplied file, in the order of
+`original/manifest.json`.
+
+- From the original:
+  - `relative_path`, apart from the extension
+  - `timestamp`
+  - `timestamp_source`
+  - `camera`
+- From the supplied file:
+  - The extension of `relative_path`
+  - `hash`
+  - `size_bytes`
+  - `mtime`
+
+A supplied file without EXIF therefore has the time and camera of its
+original, and a `timestamp_source` of `exif` when the original has one.
+A class manifest has no `gps` field.
+
+## Moving from two runs to one
+
+Older versions needed one run for each folder of photos, and wrote links
+and `manifest.json` straight into `--dest-dir`.
+
+1. Put the two old outputs in one collection folder.
+   - The output for the originals is named `original/`.
+   - The output for the smaller files is named `display/`.
+2. Run once, with the collection folder as `--dest-dir`:
+
+   ```bash
+   normpic --source-dir full --rendition display=web \
+     --dest-dir pics/wedding --collection-name wedding
+   ```
+
+The existing `original/` and `display/` folders are used again.
+Published originals keep their names, and supplied files take the names of
+their originals.
+Links under other names in these folders are removed as leftover links.
+If `--dest-dir` itself holds a `manifest.json`, the run stops.
+Pass the folder above it, or delete the old output.
 
 ## Related guides
 

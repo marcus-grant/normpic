@@ -12,13 +12,16 @@ This document will need updates.
 
 ## Source Manifest
 
-normpic keeps two manifests, and both are named `manifest.json`:
+normpic keeps two kinds of manifest, and both are named `manifest.json`:
 
-- The source manifest is in the photo folder.
+- A source manifest is in the photo folder and in each `--rendition` folder.
   - Its `relative_path` values are the original filenames.
-- The copy manifest is in the output folder.
+- A copy manifest is in `original/` and in each class folder.
   - Its `relative_path` values are the filenames normpic made.
-  - Consumers read this one.
+  - Consumers read these.
+  - [The integration guide][entry] says what a class manifest entry holds.
+
+[entry]: ../guides/manifest-integration.md#what-a-rendition-entry-holds
 
 `update_source_manifest()` in `normpic/manager/manifest_manager.py` brings
 the source manifest up to date on every run, before anything else reads it:
@@ -43,7 +46,8 @@ normpic does not read GPS today, so neither manifest has `gps`.
 
 ## Manifest Operations
 
-Copy manifest creation (implemented in `normpic/manager/photo_manager.py`):
+Copy manifest creation, in `normpic/manager/photo_manager.py` and
+`normpic/manager/output.py`:
 
 ```python
 manifest = Manifest(
@@ -56,7 +60,7 @@ manifest = Manifest(
 )
 
 # Save as manifest.json
-manifest_file = dest_dir / "manifest.json"
+manifest_file = dest_dir / "original" / "manifest.json"
 serializer = ManifestSerializer()
 manifest_json = serializer.serialize(manifest, validate=True)
 manifest_file.write_text(manifest_json)
@@ -69,7 +73,7 @@ When using `--dry-run` flag:
 ```python
 # Same manifest creation, different filename
 manifest_filename = "manifest.dryrun.json" if dry_run else "manifest.json"
-manifest_file = dest_dir / manifest_filename
+manifest_file = dest_dir / "original" / manifest_filename
 ```
 
 **Dry-run characteristics:**
@@ -91,7 +95,7 @@ from normpic.manager.manifest_manager import load_existing_manifest, ManifestMan
 from pathlib import Path
 
 # Using standalone function (recommended for one-time loading)
-manifest_path = Path("dest_dir/manifest.json")
+manifest_path = Path("dest_dir/original/manifest.json")
 manifest = load_existing_manifest(manifest_path)
 
 if manifest is not None:
@@ -157,8 +161,8 @@ This prevents manifest corruption from interrupted writes or system crashes.
 
 Every run compares the photo folder with the source manifest first.
 See [Source Manifest](#source-manifest).
-A photo keeps its record in the copy manifest when the record has the same
-hash and mtime as the photo.
+A photo keeps its record in `original/manifest.json` when the record has the
+same hash and mtime as the photo.
 Every other photo is processed again.
 A missing or wrong link does not matter here.
 [Filesystem Operations](filesystem.md) says how links are put right.
@@ -227,11 +231,14 @@ source_directory/
 `-- IMG_001.jpg                # Original photos
 
 dest_directory/
-|-- manifest.json              # Copy manifest
-|-- manifest.dryrun.json       # Dry-run preview (temporary)
-`-- organized-photos/           # Symlinked photos
-    |-- collection-25-11-07T103045-r5a.jpg
-    `-- collection-25-11-07T103047-r5a-1.jpg
+|-- original/
+|   |-- manifest.json          # Copy manifest
+|   |-- manifest.dryrun.json   # Dry-run preview (temporary)
+|   |-- collection-25-11-07T103045-r5a.jpg
+|   `-- collection-25-11-07T103047-r5a-1.jpg
+`-- display/                   # Also preview/ and thumb/
+    |-- manifest.json
+    `-- collection-25-11-07T103045-r5a.jpg
 ```
 
 ### Cleanup Operations (Future)

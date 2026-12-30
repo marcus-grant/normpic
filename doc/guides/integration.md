@@ -69,17 +69,19 @@ Raw Images → Normalized → HTML/CSS/JS → Full Site → Live Site
 
 ```bash
 # Run NormPic to normalize photo collections
-uv run --project /path/to/normpic python main.py \
+uv run --project /path/to/normpic normpic \
     --source-dir ~/Photos/wedding/full \
-    --dest-dir ./content/photos/wedding/full \
+    --rendition display=$HOME/Photos/wedding/web \
+    --dest-dir ./content/photos/wedding \
     --collection-name wedding \
     --verbose
 ```
 
 **Output**:
 
-- Normalized symlinks: `content/photos/wedding/full/wedding-20250809T132034-r5a.JPG`
-- Manifest: `content/photos/wedding/full/manifest.json`
+- Originals: `content/photos/wedding/original/`, with `manifest.json`
+- Web files: `content/photos/wedding/display/`, with `manifest.json`
+- A photo and its web file have the same name, apart from the extension
 
 ### Phase 2: Gallery Generation
 
@@ -88,8 +90,8 @@ uv run --project /path/to/normpic python main.py \
 from gallery_builder import GalleryGenerator
 
 generator = GalleryGenerator(
-    manifest_path="content/photos/wedding/full/manifest.json",
-    photos_dir="content/photos/wedding/full/",
+    manifest_path="content/photos/wedding/original/manifest.json",
+    photos_dir="content/photos/wedding/original/",
     output_dir="content/galleries/wedding/"
 )
 gallery_metadata = generator.generate()
@@ -229,8 +231,8 @@ my-wedding-site/
 │   │   ├── about.md
 │   │   └── contact.md
 │   ├── photos/                # NormPic managed photos
-│   │   ├── wedding/full/      # Full resolution symlinks + manifest
-│   │   └── wedding/web/       # Web optimized symlinks + manifest
+│   │   ├── wedding/original/  # Full resolution symlinks + manifest
+│   │   └── wedding/display/   # Web optimized symlinks + manifest
 │   └── galleries/             # Generated gallery content
 │       └── wedding/           # Gallery HTML/CSS/JS
 ├── tools/
@@ -252,16 +254,15 @@ my-wedding-site/
       "wedding": {
         "source_full": "~/Photos/wedding/full",
         "source_web": "~/Photos/wedding/web", 
-        "dest_full": "./content/photos/wedding/full",
-        "dest_web": "./content/photos/wedding/web",
+        "dest": "./content/photos/wedding",
         "collection_name": "wedding"
       }
     }
   },
   "gallery_builder": {
     "input_manifests": [
-      "./content/photos/wedding/full/manifest.json",
-      "./content/photos/wedding/web/manifest.json"
+      "./content/photos/wedding/original/manifest.json",
+      "./content/photos/wedding/display/manifest.json"
     ],
     "output_dir": "./content/galleries/wedding/"
   },

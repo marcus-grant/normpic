@@ -14,7 +14,8 @@ export NORMPIC_SOURCE_DIR="/path/to/photos"
 ```
 
 ### NORMPIC_DEST_DIR  
-Destination directory for organized symlinks and manifest.
+The collection's folder.
+Symlinks and `manifest.json` for the photos go in `original/` inside it.
 
 ```bash
 export NORMPIC_DEST_DIR="/path/to/organized"

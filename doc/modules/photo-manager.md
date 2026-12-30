@@ -6,32 +6,55 @@ The `normpic/manager/photo_manager.py` module provides complete photo collection
 
 ## Main Function
 
-### `organize_photos(source_dir, dest_dir, collection_name, collection_description=None, dry_run=False, force=False, leftover_callback=None)`
+### `organize_photos(source_dir, dest_dir, collection_name, ...)`
+
+The other arguments, all optional:
+
+- `collection_description=None`
+- `dry_run=False`
+- `force=False`
+- `report_callback=None`
+- `rendition=None`, a `{class: folder}` mapping of supplied files
 
 **Purpose**: End-to-end photo organization workflow
 
 **Process**:
-1. Stops if the source and destination directories are the same
-2. Updates the source manifest via `update_source_manifest()`
-3. Discovers photos in source directory (jpg, jpeg, png, heic, webp)
-4. Extracts EXIF and camera metadata via `normpic/util/exif.py`
-5. Orders photos with burst preservation via `_order_photos_with_burst_preservation()`
-6. Generates standardized filenames via `normpic/template/filename.py`
-7. Stops if two different photos would get the same filename
-8. Stops if a file or folder has a filename that a photo needs
-9. Creates missing symlinks and replaces wrong ones
-10. Generates and saves the copy manifest via `normpic/serializer/manifest.py`
-11. Removes leftover symlinks
+1. Stops if the source directory is an output folder, or `dest_dir` has
+   the old layout
+2. Checks and pairs the `rendition` folders via
+   `normpic/manager/rendition.py`, and stops if a published class has none
+3. Updates the source manifest via `update_source_manifest()`
+4. Discovers photos in source directory (jpg, jpeg, png, heic, webp)
+5. Extracts EXIF and camera metadata via `normpic/util/exif.py`
+6. Orders photos with burst preservation via
+   `_order_photos_with_burst_preservation()`
+7. Generates standardized filenames via `normpic/template/filename.py`
+8. Stops if two different photos would get the same filename
+9. Builds the manifest of each class, and updates the source manifest in
+   each supplied folder
+10. Writes `original/` and the class folders via `write_outputs()` in
+    `normpic/manager/output.py`
 
-A dry run changes no symlinks and writes nothing to the source directory.
-[Manifest Operations](manifest.md) describes both manifests.
+`write_outputs()` finishes each step in every folder before the next:
+
+1. Stops if anything is in the way of a folder or link
+2. Creates missing symlinks and replaces wrong ones
+3. Saves the copy manifests via `normpic/serializer/manifest.py`
+4. Removes leftover symlinks
+
+A dry run changes no symlinks and writes nothing to the source directory or
+the supplied folders.
+[Manifest Operations](manifest.md) describes the manifests.
 [Filesystem Operations](filesystem.md) describes the symlinks.
 
-`leftover_callback` is called once, at the end of the run.
-It gets the sorted filenames of the leftover links that were removed.
-In a dry run it gets those that a normal run would remove.
+`report_callback` is called once, at the end of the run, with a `RunReport`
+from `normpic/model/report.py`:
 
-**Returns**: `Manifest` object with organized photo information
+- `leftover_links` holds `folder/filename` of each leftover link removed.
+  - In a dry run it holds those that a normal run would remove.
+- `pairings` holds, for each class, how many of the photos have a file.
+
+**Returns**: `Manifest` object of the originals
 
 ## Core Ordering Functions
 

@@ -68,13 +68,20 @@ normpic --source-dir /path/to/raw/photos
 
 ### --dest-dir
 
-Override destination directory for organized photos.
+Override the collection's folder, which holds all of the output.
 
 ```bash
-normpic --dest-dir /path/to/organized/photos
+normpic --dest-dir /path/to/collection
 ```
 
-It may not be the source directory.
+- Links to the original photos and their `manifest.json` go in `original/`.
+- Each rendition class goes in a folder of its own beside it.
+- Neither this folder nor `original/` may be the source directory.
+- It may not itself hold a `manifest.json`.
+  - Older versions wrote their output that way.
+  - See [Moving from two runs to one][two-runs].
+
+[two-runs]: manifest-integration.md#moving-from-two-runs-to-one
 
 ### --collection-name
 
@@ -83,6 +90,38 @@ Override collection name used in generated filenames.
 ```bash
 normpic --collection-name "wedding-2024"
 ```
+
+### --rendition
+
+Publish other versions of the same photos, such as smaller web files,
+together with the originals.
+
+```bash
+normpic --source-dir full --rendition display=web \
+  --dest-dir pics/wedding --collection-name wedding
+```
+
+This writes:
+
+```txt
+pics/wedding/original/manifest.json   # links to the files in full/
+pics/wedding/display/manifest.json    # links to the files in web/
+```
+
+- The value is `CLASS=DIR`.
+  - CLASS is `display`, `preview` or `thumb`.
+  - DIR holds the files supplied for that class.
+- Give the option once for each class.
+- It is a command option only.
+  - The configuration file and the environment variables have no form of it.
+- Once a class has been published, every later run must name it.
+  - A run without it stops while `CLASS/manifest.json` exists.
+  - Delete the `CLASS/` folder to stop publishing that class.
+- A `CLASS/` folder without `manifest.json` is left alone.
+
+[Pairing rules][pairing] says which files belong together.
+
+[pairing]: manifest-integration.md#pairing-rules
 
 ## Configuration Precedence
 
@@ -139,12 +178,14 @@ normpic --config wedding-config.json --verbose
 | `--dry-run` | Generate manifest without changing symlinks | False |
 | `--verbose` | Show detailed processing information | False |
 | `--force` | Hash every photo again, ignoring stored hashes | False |
+| `--rendition CLASS=DIR` | Publish supplied files; repeatable | None |
 | `--help` | Show help message | - |
 
 A normal run keeps a source manifest, `manifest.json`, in the photo folder.
 It is updated on every run.
-`--dry-run` writes nothing to the photo folder.
-It writes only `manifest.dryrun.json`, in the output folder.
+Each `--rendition` folder gets a source manifest in the same way.
+`--dry-run` writes nothing to the photo folder or those folders.
+It writes only `manifest.dryrun.json`, in `original/` and each class folder.
 See [modules/README.md](../modules/README.md) for the manifest details.
 
 ## Output
@@ -155,9 +196,16 @@ NormPic displays a summary after processing:
 Processed 42 pics, 3 warnings, 0 errors
 ```
 
-A run also removes the photo links in the output folder that its manifest
-does not name, such as the link of a deleted photo.
-When there are any, it prints one more line:
+The count is of the original photos.
+With `--rendition`, one line for each class follows, in a dry run too:
+
+```txt
+Paired 640 of 645 photos with supplied display files
+```
+
+A run also removes the photo links in `original/` and in each class folder
+that the folder's manifest does not name, such as the link of a deleted photo.
+When there are any, it prints one more line, with one count for all folders:
 
 ```txt
 Removed 2 leftover links
@@ -175,8 +223,8 @@ In verbose mode, you'll see:
 - Source and destination directories
 - Collection name and description
 - Processing progress
-- The filename of each leftover link
-- Manifest file location
+- The folder and filename of each leftover link, such as `display/NAME`
+- The location of the originals' manifest
 
 ## Future Development
 

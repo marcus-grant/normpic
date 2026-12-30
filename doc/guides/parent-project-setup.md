@@ -100,14 +100,15 @@ from pathlib import Path
 NORMPIC_PATH = "/opt/normpic"
 PROJECT_ROOT = Path(__file__).parent
 
-def run_normpic(collection_name, source_dir, dest_dir):
+def run_normpic(collection_name, source_dir, web_dir, dest_dir):
     """Run NormPic CLI for photo organization."""
     
     cmd = [
         "uv", "run", 
         "--project", str(NORMPIC_PATH),
-        "python", "main.py",
+        "normpic",
         "--source-dir", str(source_dir),
+        "--rendition", f"display={web_dir}",
         "--dest-dir", str(dest_dir), 
         "--collection-name", collection_name,
         "--verbose"
@@ -130,30 +131,19 @@ def build_galleries():
         "wedding": {
             "source_full": Path.home() / "Photos/wedding/full",
             "source_web": Path.home() / "Photos/wedding/web",
-            "dest_full": PROJECT_ROOT / "content/photos/wedding/full",
-            "dest_web": PROJECT_ROOT / "content/photos/wedding/web",
+            "dest": PROJECT_ROOT / "content/photos/wedding",
         }
     }
     
     for collection_name, paths in collections.items():
         print(f"\n=== Processing {collection_name} collection ===")
         
-        # Ensure destination directories exist
-        paths["dest_full"].mkdir(parents=True, exist_ok=True)
-        paths["dest_web"].mkdir(parents=True, exist_ok=True)
-        
-        # Run NormPic for full resolution
+        # One run pairs the web files with the full resolution files
         run_normpic(
             collection_name=collection_name,
             source_dir=paths["source_full"],
-            dest_dir=paths["dest_full"]
-        )
-        
-        # Run NormPic for web-optimized
-        run_normpic(
-            collection_name=collection_name, 
-            source_dir=paths["source_web"],
-            dest_dir=paths["dest_web"]
+            web_dir=paths["source_web"],
+            dest_dir=paths["dest"]
         )
         
         print(f"✓ {collection_name} collection organized")
@@ -336,7 +326,7 @@ def build_galleries():
     config = Config(
         collection_name="wedding",
         source_dir=str(Path.home() / "Photos/wedding/full"),
-        dest_dir="./content/photos/wedding/full"
+        dest_dir="./content/photos/wedding"
     )
     
     # Run photo organization directly
@@ -345,7 +335,8 @@ def build_galleries():
         dest_dir=Path(config.dest_dir), 
         collection_name=config.collection_name,
         collection_description="Wedding photo collection",
-        dry_run=False
+        dry_run=False,
+        rendition={"display": Path.home() / "Photos/wedding/web"},
     )
     
     print(f"Processed {len(manifest.pic)} photos")
@@ -377,7 +368,7 @@ SITE_OUTPUT_DIR=./output
       "collection_name": "wedding",
       "collection_description": "Wedding photos from August 2025",
       "source_dir": "${PHOTOS_SOURCE_DIR}/wedding/full",
-      "dest_dir": "${PHOTOS_DEST_DIR}/wedding/full",
+      "dest_dir": "${PHOTOS_DEST_DIR}/wedding",
       "timestamp_offset_hours": 0,
       "force_reprocess": false
     }

@@ -6,24 +6,25 @@ NormPic performs minimal filesystem operations, primarily focused on symlink cre
 
 ## Symlink Operations
 
-After a successful run, the photo links in the output folder are exactly the
+The output folders are `original/` and each class folder of the run.
+After a successful run, the photo links in an output folder are exactly the
 ones its copy manifest names.
-Each one points at the photo in the current photo folder.
-The code is in `normpic/manager/photo_manager.py`.
+Each one points at the photo in the current photo folder, or at the supplied
+file in its `--rendition` folder.
+The code is in `normpic/manager/output.py`.
 
 ### Creating and Replacing Links
 
 ```python
-# Source and copy manifests are reconciled by content hash; each pic
-# addresses its file by relative_path, not a stored source path.
-pairs = resolve_symlink_pairs_by_hash(
-    source_manifest, source_dir, all_pics, dest_dir
-)
-_refuse_taken_filenames(pairs)
+# folder.links holds (resolved photo, link path) for every photo.
+for folder in folders:
+    _refuse_taken_folder(folder.path)
+    _refuse_taken_filenames(folder.links)
 
-for source_resolved, dest_path in pairs:
-    if not _links_to(dest_path, source_resolved):
-        replace_symlink(source_resolved, dest_path)
+for folder in folders:
+    for source_resolved, dest_path in folder.links:
+        if not _links_to(dest_path, source_resolved):
+            replace_symlink(source_resolved, dest_path)
 ```
 
 - Every photo in the copy manifest is checked, not only new ones.
@@ -39,15 +40,16 @@ for source_resolved, dest_path in pairs:
 
 A file or folder with a filename that a photo needs stops the run.
 The error names it.
-This happens before any link changes and before the copy manifest is written.
+This happens before any link changes and before any copy manifest is written,
+in every output folder.
 A dry run stops with the same error.
 
 ### Removing Leftover Links
 
-Leftover links are removed after the copy manifest is written.
+Leftover links are removed after every copy manifest is written.
 A leftover link meets all of these:
 
-- it is a symlink directly inside the output folder;
+- it is a symlink directly inside an output folder;
 - it has a supported photo extension, in any case;
 - the new copy manifest does not name it.
 
@@ -63,7 +65,7 @@ These are never removed:
 A run that fails before the copy manifest is written removes nothing.
 A dry run removes nothing, and reports what a normal run would remove.
 
-The output folder may not be the photo folder.
+No output folder may be the photo folder or a `--rendition` folder.
 Photos that are symlinks themselves could be removed there.
 The run stops before it writes anything.
 
@@ -77,9 +79,10 @@ source/                          # Original photos
 `-- IMG_003.jpg
 
 destination/
-|-- manifest.json                # Copy manifest
-`-- wedding-25-11-07T103045-r5a.jpg -> /full/path/to/source/IMG_001.jpg
-`-- wedding-25-11-07T103047-r5a.jpg -> /full/path/to/source/IMG_002.jpg
+`-- original/
+    |-- manifest.json            # Copy manifest
+    |-- wedding-25-11-07T103045-r5a.jpg -> /full/path/to/source/IMG_001.jpg
+    `-- wedding-25-11-07T103047-r5a.jpg -> /full/path/to/source/IMG_002.jpg
 ```
 
 ## File Format Support
