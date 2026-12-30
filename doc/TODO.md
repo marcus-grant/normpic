@@ -53,7 +53,7 @@ Settled:
   - A collection normally has one source folder.
   - Its files are the originals, whatever their quality.
   - normpic runs once per collection.
-- Every filename carries a short b3c32 content-hash code, such as ABC123.
+- Every filename carries a short b3c32 content-hash code.
   - The code comes from the original file.
   - Adding photos never renames the ones already published.
   - The live wedding gallery is renamed once.
@@ -68,21 +68,8 @@ Settled:
   - Only its published output goes.
   - A removed photo is one whose file is gone from the photo folder.
   - Taking its code off the ignore list restores it under the same name.
-- `--rendition CLASS=DIR` declares a folder of supplied renditions.
-  - It can be repeated, and only a few collections need it.
-  - CLASS is `display`, `preview` or `thumb`.
-  - A supplied file pairs with the original of the same filename stem.
-  - An original without a supplied file is normal.
-  - A supplied file without an original is an error that names the file.
   - Ignoring an original drops its supplied renditions too.
-- Each class has its own manifest, in today's format.
-  - A supplied file gets the filename stem of its original, code included.
-  - Only the extension may differ.
-  - A photo that is not in a class's manifest had no supplied file.
-  - Galleria reads supplied `display` files only, for now.
-- `--dest-dir` will name the collection's folder.
-  - Originals go in `original/`, with `original/manifest.json`.
-  - Each supplied class goes in `CLASS/`, with `CLASS/manifest.json`.
+- Galleria reads supplied `display` files only, for now.
 - Byte-identical originals are listed once, and the others are reported.
   - Which one is listed must not change between runs.
 - The source manifest gets a filename other than `manifest.json`.
@@ -98,6 +85,12 @@ Settled:
   - `normpic/manager/photo_manager.py` does the same in two places.
   - So two runs give the same photo two different names.
 - Published originals keep the GPS location in their EXIF data.
+- Originals and their supplied renditions stay paired.
+  - This holds for every commit on main, not only for releases.
+  - They pair by original filename, which must match.
+- A photo with a time has a 4-character code in its filename.
+  - A photo with no usable time has 6 characters.
+  - Nothing else in its filename makes it unique.
 
 POTENTIALLY PROBLEMATIC decision, to be documented in these terms:
 
@@ -109,16 +102,16 @@ Deferred:
 
 - Whether normpic should read GPS from photos.
   - It never has, and no consumer uses it.
-- Perceptual hashing, tags, comments and per-camera clock offsets.
+- Perceptual hashing, to pair files whose filenames do not match.
+- Tags, comments and per-camera clock offsets.
 - Keeping the original filename in the name of a photo with no time.
   - It would keep one person's numbered photos together and in order.
 
 Order of work, one branch each:
 
 - Hash codes in filenames, `notime`, and byte-identical originals.
+- The source manifest's new filename.
 - `--ignore-file`.
-- The `--dest-dir` layout and the source manifest's new filename.
-- `--rendition`.
 
 ### EXIF editing: a discussion to hold
 

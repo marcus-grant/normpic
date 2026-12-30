@@ -62,26 +62,83 @@ See the anticipated-additions list in
 - Ensure NormPic can write the source directory.
   It keeps the source manifest there.
   A dry run writes nothing to it.
+- The same holds for each `--rendition` folder.
 
 ### "would get the same filename"
 
 - Two different photos have the same time and the same camera code.
   This can happen when a photo is added after its neighbor was published.
 - The message names the filename and both original files.
-- The run stops before it changes links or writes the copy manifest.
+- The run stops before it changes links or writes the copy manifests.
 
 ### "a file or folder is in the way"
 
 - Something that is not a link has a filename that a photo needs.
+  - Or something that is not a folder has the name of a class folder.
 - The message names it.
 - NormPic replaces links only, so move or delete it yourself.
-- The run stops before it changes links or writes the copy manifest.
+- The run stops before it changes links or writes the copy manifests, in
+  every folder.
 
 ### "are the same folder"
 
-- `source_dir` and `dest_dir` name one folder, perhaps through a symlink.
+- `source_dir` is `dest_dir`, or `original/` or a class folder inside it,
+  perhaps through a symlink.
 - Choose another output folder.
 - The run stops before it writes anything.
+
+### "so it has the old layout"
+
+- The folder given as `dest_dir` holds a `manifest.json` itself.
+- Pass the folder above it, or delete the old output.
+- The run stops before it writes anything.
+
+### "unknown rendition class", "is not CLASS=DIR" or "is given twice"
+
+- `--rendition` takes `CLASS=DIR`, once for each class.
+- CLASS is `display`, `preview` or `thumb`.
+- The run stops before it writes anything.
+
+### A rendition folder is refused
+
+The message names the class and the folder, and says one of these:
+
+- "does not exist".
+- "holds no photos".
+  - It has no file with a supported photo extension.
+  - Check that the drive holding it is mounted.
+- "is also the photo folder", or also another class's folder.
+- "is also an output folder".
+  - `dest_dir`, `original/` and the class folders are output folders.
+
+The run stops before it writes anything.
+
+### "cannot pair the files in"
+
+The message names up to ten problems for each class, and counts the rest:
+
+- "no original for": a supplied file has no original of the same filename.
+- "supplied files with one filename": two supplied files differ only by
+  extension.
+- "matches": a supplied file has two or more originals.
+
+Rename or remove the files, then run again.
+The run stops before it writes anything.
+
+### "holds a manifest.json, so it is published"
+
+- A class folder was published by an earlier run, and this run has no
+  `--rendition` for it.
+- Pass `--rendition CLASS=DIR`, or delete the class folder.
+- The run stops before it writes anything.
+
+### "names that differ only by extension"
+
+- Two originals would be published under names that only their extension
+  keeps apart, and one of them has a supplied file.
+- A supplied file has its own extension, so it could take the other's name.
+- The message names both original files.
+- The run stops before it changes links or writes the copy manifests.
 
 ### "Corrupted file" warnings
 

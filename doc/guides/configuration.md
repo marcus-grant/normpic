@@ -67,11 +67,15 @@ This allows flexible deployment scenarios while maintaining predictable override
 ```
 
 ### `dest_dir` (string)
-- Path where organized photos and manifest will be created
+- Path of the collection's folder
+  - Links and `manifest.json` for the photos go in `original/` inside it.
 - Will be created if it doesn't exist
 - Must be writable
-- Must not be the same folder as `source_dir`
-- Photo links in it that the manifest does not name are removed
+- Neither it nor `original/` may be the same folder as `source_dir`
+- It may not itself hold a `manifest.json`
+- Photo links in `original/` that the manifest does not name are removed
+- Renditions are published with the `--rendition` command option only
+  - See the [CLI guide](cli.md#--rendition).
 
 **Examples:**
 ```json

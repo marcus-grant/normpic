@@ -18,6 +18,7 @@ from normpic.manager.manifest_manager import (
 )
 from normpic.util.exif import extract_exif_data
 from normpic.util.hash import content_id
+from test.helpers.layout import output_folders
 
 
 class TestManifestLoadingWorkflow:
@@ -30,9 +31,8 @@ class TestManifestLoadingWorkflow:
 
         # Arrange: Create source photos and existing manifest
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
 
         # Create test photos
         create_photo_with_exif(
@@ -78,7 +78,7 @@ class TestManifestLoadingWorkflow:
 
         # Act: Run photo organization on same source (should load existing manifest)
         result = organize_photos(
-            source_dir=source_dir, dest_dir=dest_dir, collection_name="wedding"
+            source_dir=source_dir, dest_dir=dest_dir.parent, collection_name="wedding"
         )
 
         # Assert: Processing completed successfully
@@ -254,9 +254,8 @@ class TestCopyManifestFields:
     def test_copy_manifest_records_exif_fields(self, create_photo_with_exif, tmp_path):
         """Every record of photos with EXIF has time, time source and camera."""
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
         for second in range(3):
             create_photo_with_exif(
                 source_dir / f"IMG_00{second}.jpg",
@@ -266,7 +265,7 @@ class TestCopyManifestFields:
             )
 
         organize_photos(
-            source_dir=source_dir, dest_dir=dest_dir, collection_name="test"
+            source_dir=source_dir, dest_dir=dest_dir.parent, collection_name="test"
         )
 
         records = json.loads((dest_dir / "manifest.json").read_text())["pic"]
@@ -316,12 +315,11 @@ class TestSourceManifestUpdate:
     def folders(self, tmp_path: Path) -> tuple[Path, Path]:
         """Return a photo folder and an output folder after a first run."""
         source_dir = tmp_path / "source"
-        dest_dir = tmp_path / "dest"
         source_dir.mkdir()
-        dest_dir.mkdir()
+        _, dest_dir = output_folders(tmp_path)
         _save_photo(source_dir / "a.jpg", 1)
         _save_photo(source_dir / "b.jpg", 2)
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
         return source_dir, dest_dir
 
     def test_added_photo(self, folders):
@@ -333,7 +331,7 @@ class TestSourceManifestUpdate:
         with patch.object(
             manifest_manager, "content_id", wraps=content_id
         ) as mock_hash:
-            organize_photos(source_dir, dest_dir, "test")
+            organize_photos(source_dir, dest_dir.parent, "test")
 
         assert mock_hash.call_count == 1
         assert _hashes(source_dir) == {**before, "c.jpg": added}
@@ -347,7 +345,7 @@ class TestSourceManifestUpdate:
         before = _hashes(source_dir)
         edited = _save_photo(source_dir / "a.jpg", 1, "blue")
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert edited != before["a.jpg"]
         assert _hashes(source_dir) == {**before, "a.jpg": edited}
@@ -359,7 +357,7 @@ class TestSourceManifestUpdate:
         before = _hashes(source_dir)
         (source_dir / "a.jpg").unlink()
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert _hashes(source_dir) == {"b.jpg": before["b.jpg"]}
 
@@ -373,7 +371,7 @@ class TestSourceManifestUpdate:
         copy_path.write_text(json.dumps(copy))
         added = _save_photo(source_dir / "c.jpg", 3)
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert _hashes(source_dir) == {**before, "c.jpg": added}
 
@@ -384,7 +382,7 @@ class TestSourceManifestUpdate:
         bytes_before = manifest_path.read_bytes()
         mtime_before = manifest_path.stat().st_mtime_ns
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert manifest_path.read_bytes() == bytes_before
         assert manifest_path.stat().st_mtime_ns == mtime_before
@@ -400,7 +398,7 @@ class TestSourceManifestUpdate:
             manifest_path.read_text().replace(real["a.jpg"], wrong)
         )
 
-        organize_photos(source_dir, dest_dir, "test", force=force)
+        organize_photos(source_dir, dest_dir.parent, "test", force=force)
 
         assert _hashes(source_dir)["a.jpg"] == (real["a.jpg"] if force else wrong)
 
@@ -412,7 +410,7 @@ class TestSourceManifestUpdate:
         _save_photo(source_dir / "c.jpg", 1, "blue")
 
         with pytest.raises(RuntimeError) as error:
-            organize_photos(source_dir, dest_dir, "test")
+            organize_photos(source_dir, dest_dir.parent, "test")
 
         for name in ("a.jpg", "c.jpg", "test-20240101T100001-eos.jpg"):
             assert name in str(error.value)
@@ -424,7 +422,7 @@ class TestSourceManifestUpdate:
         source_dir, dest_dir = folders
         (source_dir / "manifest.json").unlink()
 
-        organize_photos(source_dir, dest_dir, "test", dry_run=True)
+        organize_photos(source_dir, dest_dir.parent, "test", dry_run=True)
 
         assert sorted(p.name for p in source_dir.iterdir()) == ["a.jpg", "b.jpg"]
 
@@ -437,7 +435,7 @@ class TestSourceManifestUpdate:
         edited = _save_photo(source_dir / "a.jpg", 1, "blue")
         names_before = sorted(p.name for p in source_dir.iterdir())
 
-        result = organize_photos(source_dir, dest_dir, "test", dry_run=True)
+        result = organize_photos(source_dir, dest_dir.parent, "test", dry_run=True)
 
         assert {pic.hash for pic in result.pic} == {edited, kept}
         assert manifest_path.read_bytes() == bytes_before
@@ -461,7 +459,7 @@ class TestSourceManifestUpdate:
         source_dir, dest_dir = folders
         undated = _save_photo(source_dir / "c.jpg", None)
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         record = _records(source_dir)[undated]
         assert record["camera"] == "EOS R5"
@@ -474,7 +472,7 @@ class TestSourceManifestUpdate:
         plain = source_dir / "c.png"
         Image.new("RGB", (32, 32)).save(plain)
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         record = _records(source_dir)[content_id(plain.read_bytes())]
         assert record.keys() == {"hash", "relative_path", "size_bytes", "mtime"}
@@ -484,7 +482,7 @@ class TestSourceManifestUpdate:
         source_dir, dest_dir = folders
         blank = _save_photo(source_dir / "c.jpg", 3, model="  ")
 
-        organize_photos(source_dir, dest_dir, "test")
+        organize_photos(source_dir, dest_dir.parent, "test")
 
         assert "camera" not in _records(source_dir)[blank]
         assert "camera" not in _records(dest_dir)[blank]
@@ -502,7 +500,7 @@ class TestSourceManifestUpdate:
         with patch.object(
             manifest_manager, "content_id", wraps=content_id
         ) as mock_hash:
-            organize_photos(source_dir, dest_dir, "test")
+            organize_photos(source_dir, dest_dir.parent, "test")
 
         assert mock_hash.call_count == 0
         for record in _records(source_dir).values():
@@ -515,7 +513,7 @@ class TestSourceManifestUpdate:
         source_dir, dest_dir = folders
 
         with patch("piexif.load", wraps=piexif.load) as mock_load:
-            organize_photos(source_dir, dest_dir, "test")
+            organize_photos(source_dir, dest_dir.parent, "test")
 
         assert mock_load.call_count == 0
 

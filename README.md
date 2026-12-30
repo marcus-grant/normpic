@@ -36,6 +36,19 @@ for the full contract and
   library) give every photo a stable, portable identifier independent
   of filename or location.
 - **Batch processing**: handle entire photo collections efficiently.
+- **Paired renditions**: publish web files under the same names as their
+  originals, in one run with `--rendition`.
+
+## Output
+
+```txt
+normpic --source-dir full --rendition display=web \
+  --dest-dir pics/wedding --collection-name wedding
+```
+
+- `pics/wedding/original/` holds links to the originals and `manifest.json`.
+- `pics/wedding/display/` does the same for the web files.
+- See the [CLI guide](doc/guides/cli.md) for the options.
 
 ## Documentation
 
